@@ -1,0 +1,463 @@
+const express = require('express');
+const auth = require('./auth');
+const party = require('./party');
+const users = require('./users');
+const settings = require('./settings');
+const job = require('./job');
+const challan = require('./challan');
+const fabrics = require('./fabrics');
+const bill = require('./bill');
+const production = require('./production');
+const store = require('./store');
+const expense = require('./expense');
+const salary = require('./salary');
+const wastage = require('./wastage');
+const docs = require('./docs');
+const stat = require('./stat');
+const payment = require('./payment');
+const monthly = require('./monthly');
+const mailer = require('./mailer');
+const { authenticate, requirePermission, requireAdmin } = require('./permissions');
+
+// Wraps an async handler so a thrown error reaches the error handler below.
+const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+
+function createApp() {
+  const app = express();
+  app.use((req, res, next) => (req.path === '/api/me/signature' || (req.method === 'POST' && (req.path === '/api/doc/files' || req.path === '/api/doc/lc')) ? next() : express.json()(req, res, next)));
+
+  app.post('/api/login', wrap(async (req, res) => {
+    const result = await auth.login(req.body.username, req.body.password);
+    if (!result) return res.status(401).json({ error: 'wrong username or password' });
+    res.json(result);
+  }));
+
+  app.get('/api/challan-number/next', authenticate, wrap(async (req, res) => res.json({ challan_no: await require('./numbering').peekChallanNo(require('./db').pool) })));
+  app.get('/api/dashboard', authenticate, wrap(async (req, res) => res.json(await require('./dashboard').dashboard(req.user, req.query.period || 'month'))));
+  app.get('/api/me', authenticate, (req, res) => res.json(req.user));
+
+  // Users and per-module ticks: Admin only.
+  app.post('/api/users', authenticate, requireAdmin, wrap(async (req, res) => {
+    res.status(201).json(await auth.createUser(req.user, req.body));
+  }));
+  app.put('/api/users/:id/permissions', authenticate, requireAdmin, wrap(async (req, res) => {
+    await auth.setPermissions(req.user, Number(req.params.id), req.body.permissions || []);
+    res.json({ ok: true });
+  }));
+
+  app.get('/api/users', authenticate, requireAdmin, wrap(async (req, res) => res.json(await users.listUsers())));
+  app.get('/api/users/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await users.getUser(Number(req.params.id)))));
+  app.put('/api/users/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await users.updateUser(req.user, Number(req.params.id), req.body))));
+  app.put('/api/users/:id/password', authenticate, requireAdmin, wrap(async (req, res) => {
+    await users.setPassword(req.user, Number(req.params.id), req.body.password);
+    res.json({ ok: true });
+  }));
+  app.post('/api/password/forgot', wrap(async (req, res) => {
+    await users.requestReset(req.body.email, process.env.PUBLIC_URL || req.get('origin') || 'http://localhost:5173');
+    res.json({ ok: true });
+  }));
+  app.post('/api/password/reset', wrap(async (req, res) => {
+    await users.resetPassword(req.body.token, req.body.password);
+    res.json({ ok: true });
+  }));
+
+  // Authorizers and signatures. The Admin names authorizers (PUT /api/users/:id with is_authorizer); each authorizer
+  // uploads their own picture. Pictures are sent as base64 in JSON and served only to signed-in users.
+  app.get('/api/authorizers', authenticate, wrap(async (req, res) => res.json(await users.listAuthorizers())));
+  app.put('/api/me/signature', authenticate, express.json({ limit: '400kb' }), wrap(async (req, res) => {
+    await users.setSignature(req.user, req.body.image);
+    res.json({ ok: true });
+  }));
+  app.delete('/api/users/:id/signature', authenticate, wrap(async (req, res) => {
+    await users.removeSignature(req.user, Number(req.params.id));
+    res.status(204).end();
+  }));
+  app.get('/api/users/:id/signature', authenticate, wrap(async (req, res) => {
+    const sig = await users.getSignature(Number(req.params.id));
+    if (!sig) return res.status(404).json({ error: 'no signature' });
+    res.set('Content-Type', sig.mime).set('Cache-Control', 'private, max-age=60').set('X-Content-Type-Options', 'nosniff').send(sig.data);
+  }));
+
+  // Settings: Admin only, except the company header which any signed-in user can read (for printing).
+  app.get('/api/settings', authenticate, requireAdmin, wrap(async (req, res) => res.json(await settings.getPublic())));
+  app.put('/api/settings', authenticate, requireAdmin, wrap(async (req, res) => res.json(await settings.update(req.user, req.body))));
+  app.get('/api/company', authenticate, wrap(async (req, res) => res.json(await settings.getCompany())));
+  app.post('/api/settings/test-email', authenticate, requireAdmin, wrap(async (req, res) => {
+    const to = req.body.to;
+    if (!to || !/^[^\s@]+@[^\s@]+$/.test(to)) return res.status(400).json({ error: 'enter a valid email address' });
+    try {
+      const r = await mailer.sendMail({ to, subject: 'Test email', text: 'This is a test email from the Yarn & Fabrics system. Mail is set up correctly.' });
+      res.json(r);
+    } catch (e) {
+      res.status(502).json({ error: 'could not send: ' + e.message });
+    }
+  }));
+
+  // Yarn Received creates Jobs. Rate and the two cost fields are money, so they are hidden from users who may not see it.
+  const seesMoney = (u) => !!(u.is_admin || (u.permissions.yarn_received && u.permissions.yarn_received.can_see_money));
+  app.get('/api/jobs', authenticate, requirePermission('yarn_received', 'view'), wrap(async (req, res) => {
+    res.json(await job.listJobs(req.query, { canSeeMoney: seesMoney(req.user) }));
+  }));
+  app.post('/api/jobs', authenticate, requirePermission('yarn_received', 'create'), wrap(async (req, res) => {
+    res.status(201).json(await job.createJob(req.user, req.body, { canSeeMoney: seesMoney(req.user) }));
+  }));
+  app.get('/api/jobs/:id', authenticate, requirePermission('yarn_received', 'view'), wrap(async (req, res) => {
+    const id = Number(req.params.id);
+    const money = seesMoney(req.user);
+    let history = await job.jobHistory(id);
+    if (!money) { // the change history must not reveal money fields either
+      const strip = (o) => (o ? Object.fromEntries(Object.entries(o).filter(([k]) => !['rate', 'transport_cost', 'conveyance'].includes(k))) : o);
+      history = history.map((h) => ({ ...h, old_values: strip(h.old_values), new_values: strip(h.new_values) }));
+    }
+    res.json({ job: await job.getJob(id, { canSeeMoney: money }), history });
+  }));
+  app.put('/api/jobs/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await job.updateJob(req.user, Number(req.params.id), req.body))));
+  app.delete('/api/jobs/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    await job.deleteJob(req.user, Number(req.params.id), req.body && req.body.reason);
+    res.status(204).end();
+  }));
+
+  // Yarn Delivery and Yarn Return challans. Same tables and rules; only the kind differs.
+  app.get('/api/job-options', authenticate, wrap(async (req, res) => {
+    const may = req.user.is_admin || Object.values(req.user.permissions).some((p) => p.can_create);
+    if (!may) return res.status(403).json({ error: 'no access' });
+    const rateOk = req.user.is_admin || ['fabrics_delivery', 'fabrics_received', 'bill', 'production'].some((m) => req.user.permissions[m] && req.user.permissions[m].can_see_money);
+    res.json(await challan.jobOptions(req.query, { canSeeRate: rateOk }));
+  }));
+  for (const kind of ['yarn_delivery', 'yarn_return']) {
+    const base = '/api/' + kind.replace('_', '-');
+    const kindOf = (req, res, next) => { req.kind = kind; next(); };
+    app.get(base, authenticate, requirePermission(kind, 'view'), wrap(async (req, res) => res.json(await challan.listChallans(kind, req.query))));
+    app.post(base, authenticate, requirePermission(kind, 'create'), wrap(async (req, res) => {
+      const { confirm, ...input } = req.body || {};
+      res.status(201).json(await challan.createYarnChallan(req.user, kind, input, { confirm: !!confirm }));
+    }));
+    app.get(base + '/:id', authenticate, requirePermission(kind, 'view'), kindOf, wrap(async (req, res) => {
+      const id = Number(req.params.id);
+      const c = await challan.getChallan(id);
+      if (c.kind !== kind) return res.status(404).json({ error: 'challan not found' });
+      res.json({ challan: c, history: await challan.challanHistory(id) });
+    }));
+    // Approval: authorizers only. Printing data is refused until approved.
+    app.post(base + '/:id/approve', authenticate, wrap(async (req, res) => res.json(await challan.approveChallan(req.user, Number(req.params.id)))));
+    app.get(base + '/:id/print', authenticate, requirePermission(kind, 'view'), wrap(async (req, res) => {
+      const c = await challan.getChallan(Number(req.params.id));
+      if (c.kind !== kind) return res.status(404).json({ error: 'challan not found' });
+      if (!c.approved_at) return res.status(409).json({ error: 'this challan has not been approved yet, so it cannot be printed' });
+      res.json(c);
+    }));
+    app.put(base + '/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+      const { confirm, ...input } = req.body || {};
+      res.json(await challan.updateYarnChallan(req.user, Number(req.params.id), input, { confirm: !!confirm }));
+    }));
+    app.delete(base + '/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+      await challan.deleteChallan(req.user, Number(req.params.id), req.body && req.body.reason);
+      res.status(204).end();
+    }));
+  }
+
+  // Pending-bill helpers for Fabrics Delivery (the pending list route must come before '/:id').
+  app.get('/api/fabrics-delivery/pending', authenticate, requirePermission('fabrics_delivery', 'view'), wrap(async (req, res) =>
+    res.json(await fabrics.pendingForParty(Number(req.query.party_id), Number(req.query.except) || 0))));
+  app.post('/api/fabrics-delivery/:id/bill-now', authenticate, requirePermission('fabrics_delivery', 'create'), wrap(async (req, res) =>
+    res.json(await fabrics.billNow(req.user, Number(req.params.id)))));
+
+  // Fabrics Delivery (outgoing, numbered, approved, may carry a bill) and Fabrics Received (incoming, no challan number).
+  for (const kind of ['fabrics_delivery', 'fabrics_received']) {
+    const base = '/api/' + kind.replace('_', '-');
+    const money = (u) => !!(u.is_admin || (u.permissions[kind] && u.permissions[kind].can_see_money));
+    app.get(base, authenticate, requirePermission(kind, 'view'), wrap(async (req, res) => res.json(await fabrics.listFabricsChallans(kind, req.query))));
+    app.post(base, authenticate, requirePermission(kind, 'create'), wrap(async (req, res) => {
+      const { confirm, ...input } = req.body || {};
+      const made = await fabrics.createFabricsChallan(req.user, kind, input, { confirm: !!confirm });
+      res.status(201).json(await fabrics.getFabricsChallan(made.id, { canSeeMoney: money(req.user) }));
+    }));
+    app.get(base + '/:id', authenticate, requirePermission(kind, 'view'), wrap(async (req, res) => {
+      const id = Number(req.params.id);
+      const c = await fabrics.getFabricsChallan(id, { canSeeMoney: money(req.user) });
+      if (c.kind !== kind) return res.status(404).json({ error: 'challan not found' });
+      let history = await challan.challanHistory(id);
+      if (!money(req.user)) history = history.map((h) => ({ ...h, old_values: undefined, new_values: undefined }));
+      res.json({ challan: c, history });
+    }));
+    if (kind === 'fabrics_delivery') {
+      app.post(base + '/:id/approve', authenticate, wrap(async (req, res) => {
+        const id = Number(req.params.id);
+        await challan.approveChallan(req.user, id);
+        res.json(await fabrics.getFabricsChallan(id, { canSeeMoney: money(req.user) }));
+      }));
+      app.get(base + '/:id/print', authenticate, requirePermission(kind, 'view'), wrap(async (req, res) => {
+        const c = await fabrics.getFabricsChallan(Number(req.params.id), { canSeeMoney: false });
+        if (c.kind !== kind) return res.status(404).json({ error: 'challan not found' });
+        if (!c.approved_at) return res.status(409).json({ error: 'this challan has not been approved yet, so it cannot be printed' });
+        res.json(c);
+      }));
+    }
+    app.put(base + '/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+      const { confirm, ...input } = req.body || {};
+      res.json(await fabrics.updateFabricsChallan(req.user, Number(req.params.id), input, { confirm: !!confirm }));
+    }));
+    app.delete(base + '/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+      await fabrics.deleteFabricsChallan(req.user, Number(req.params.id), req.body && req.body.reason, { confirm: !!(req.body && req.body.confirm) });
+      res.status(204).end();
+    }));
+  }
+
+  // Doc module: company profile, price quotation, notice, company documents, LC documents and proforma invoices.
+  // One permission ("doc"): view to read, create to add. Editing and removing stays with the Admin.
+  {
+    const dv = requirePermission('doc', 'view'), dc = requirePermission('doc', 'create');
+    const big = express.json({ limit: '14mb' });
+    const serve = (res, f) => res.set('Content-Type', f.mime).set('Content-Disposition', 'inline').set('Cache-Control', 'private, max-age=60').set('X-Content-Type-Options', 'nosniff').set('Content-Security-Policy', "sandbox").send(f.content);
+    app.get('/api/doc/records/:section', authenticate, dv, wrap(async (req, res) => res.json(await docs.listRecords(req.params.section))));
+    app.get('/api/doc/records/:section/:id', authenticate, dv, wrap(async (req, res) => res.json(await docs.getRecord(req.params.section, Number(req.params.id)))));
+    app.post('/api/doc/records/:section', authenticate, dc, wrap(async (req, res) => res.status(201).json({ id: await docs.createRecord(req.user, req.params.section, req.body || {}) })));
+    app.put('/api/doc/records/:section/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.updateRecord(req.user, req.params.section, Number(req.params.id), req.body || {}); res.json({ ok: true }); }));
+    app.delete('/api/doc/records/:section/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.deleteRecord(req.user, req.params.section, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+    app.get('/api/doc/quotation-rows', authenticate, dv, wrap(async (req, res) => res.json(await docs.quotationRows())));
+
+    app.get('/api/doc/files', authenticate, dv, wrap(async (req, res) => res.json(await docs.listFiles())));
+    app.post('/api/doc/files', authenticate, dc, big, wrap(async (req, res) => res.status(201).json({ id: await docs.addFile(req.user, req.body || {}) })));
+    app.get('/api/doc/files/:id/content', authenticate, dv, wrap(async (req, res) => serve(res, await docs.getFile(Number(req.params.id)))));
+    app.delete('/api/doc/files/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.deleteFile(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+
+    app.get('/api/doc/folders', authenticate, dv, wrap(async (req, res) => res.json(await docs.folders())));
+    app.get('/api/doc/pi', authenticate, dv, wrap(async (req, res) => res.json(await docs.listPi(Number(req.query.party_id)))));
+    app.get('/api/doc/pi/preview', authenticate, dv, wrap(async (req, res) => res.json(await docs.piPreview(Number(req.query.party_id)))));
+    app.post('/api/doc/pi', authenticate, dc, wrap(async (req, res) => res.status(201).json({ id: await docs.createPi(req.user, Number(req.body.party_id), req.body) })));
+    app.get('/api/doc/pi/:id', authenticate, dv, wrap(async (req, res) => res.json(await docs.getPi(Number(req.params.id)))));
+    app.put('/api/doc/pi/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.updatePi(req.user, Number(req.params.id), req.body || {}); res.json({ ok: true }); }));
+    app.delete('/api/doc/pi/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.deletePi(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+
+    app.get('/api/doc/lc', authenticate, dv, wrap(async (req, res) => res.json(await docs.listLc(Number(req.query.party_id)))));
+    app.post('/api/doc/lc', authenticate, dc, big, wrap(async (req, res) => res.status(201).json({ id: await docs.addLc(req.user, Number(req.body.party_id), req.body) })));
+    app.get('/api/doc/lc/:id/content', authenticate, dv, wrap(async (req, res) => serve(res, await docs.getLcFile(Number(req.params.id)))));
+    app.delete('/api/doc/lc/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.deleteLc(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  }
+
+  // Wastage Delivery: numbered like the other challans, billed on the spot.
+  {
+    const wv = requirePermission('wastage_delivery', 'view'), wc = requirePermission('wastage_delivery', 'create');
+    const wMoney = (u) => !!(u.is_admin || (u.permissions.wastage_delivery && u.permissions.wastage_delivery.can_see_money));
+    app.get('/api/wastage-delivery', authenticate, wv, wrap(async (req, res) => res.json(await wastage.listWastage(req.query, { canSeeMoney: wMoney(req.user) }))));
+    app.post('/api/wastage-delivery', authenticate, wc, wrap(async (req, res) => {
+      const body = { ...(req.body || {}) };
+      if (!wMoney(req.user)) body.lines = (body.lines || []).map((l) => ({ ...l, rate: undefined })); // rates need the money tick
+      const id = await wastage.createWastage(req.user, body);
+      res.status(201).json({ challan: await wastage.getWastage(id, { canSeeMoney: wMoney(req.user) }) });
+    }));
+    app.get('/api/wastage-delivery/:id', authenticate, wv, wrap(async (req, res) => res.json({ challan: await wastage.getWastage(Number(req.params.id), { canSeeMoney: wMoney(req.user) }), history: await challan.challanHistory(Number(req.params.id)) })));
+    app.post('/api/wastage-delivery/:id/approve', authenticate, wrap(async (req, res) => { await challan.approveChallan(req.user, Number(req.params.id)); res.json({ challan: await wastage.getWastage(Number(req.params.id), { canSeeMoney: wMoney(req.user) }) }); }));
+    app.get('/api/wastage-delivery/:id/print', authenticate, wv, wrap(async (req, res) => {
+      const c = await wastage.getWastage(Number(req.params.id), { canSeeMoney: false });
+      if (!c.approved_at) return res.status(409).json({ error: 'this challan has not been approved yet, so it cannot be printed' });
+      res.json(c);
+    }));
+    app.put('/api/wastage-delivery/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+      const { confirm, ...input } = req.body || {};
+      await wastage.updateWastage(req.user, Number(req.params.id), input, { confirm: !!confirm });
+      res.json({ challan: await wastage.getWastage(Number(req.params.id), { canSeeMoney: true }) });
+    }));
+    app.delete('/api/wastage-delivery/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+      await wastage.deleteWastage(req.user, Number(req.params.id), req.body && req.body.reason, { confirm: !!(req.body && req.body.confirm) });
+      res.status(204).end();
+    }));
+  }
+
+  // Bills: read-only here, they are made by the fabrics challans. Money module, so money access is required.
+  app.get('/api/bills', authenticate, requirePermission('bill', 'view'), requirePermission('bill', 'money'), wrap(async (req, res) => res.json(await bill.listBills(req.query))));
+  app.get('/api/bills/:id', authenticate, requirePermission('bill', 'view'), requirePermission('bill', 'money'), wrap(async (req, res) => res.json(await bill.getBill(Number(req.params.id)))));
+
+  // Production: machines (Admin keeps them), shift entries, and the daily report.
+  const prodMoney = (u) => !!(u.is_admin || (u.permissions.production && u.permissions.production.can_see_money));
+  app.get('/api/machines', authenticate, wrap(async (req, res) => {
+    const may = req.user.is_admin || Object.values(req.user.permissions).some((p) => p.can_view || p.can_create);
+    if (!may) return res.status(403).json({ error: 'no access' });
+    res.json(await production.listMachines({ includeInactive: !!req.user.is_admin && req.query.all === '1' }));
+  }));
+  app.post('/api/machines', authenticate, requireAdmin, wrap(async (req, res) => res.status(201).json(await production.saveMachine(req.user, null, req.body || {}))));
+  app.put('/api/machines/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await production.saveMachine(req.user, Number(req.params.id), req.body || {}))));
+  app.get('/api/production', authenticate, requirePermission('production', 'view'), wrap(async (req, res) => {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : null;
+    res.json(await production.dailyReport({ date, canSeeMoney: prodMoney(req.user) }));
+  }));
+  app.get('/api/production/entries', authenticate, requirePermission('production', 'view'), wrap(async (req, res) => {
+    const date = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.date || '')) ? req.query.date : null;
+    res.json(await production.entriesFor({ machineId: Number(req.query.machine_id), jobId: Number(req.query.job_id), date, canSeeMoney: prodMoney(req.user) }));
+  }));
+  app.post('/api/production', authenticate, requirePermission('production', 'create'), wrap(async (req, res) => {
+    const made = await production.createEntry(req.user, req.body || {});
+    res.status(201).json(await production.getEntry(made.id, { canSeeMoney: prodMoney(req.user) }));
+  }));
+  app.put('/api/production/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await production.updateEntry(req.user, Number(req.params.id), req.body || {}))));
+  app.delete('/api/production/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    await production.deleteEntry(req.user, Number(req.params.id), req.body && req.body.reason);
+    res.status(204).end();
+  }));
+
+
+  // Store: yarn and fabrics stock per Job (worked out from the other screens), plus consumables and spares.
+  const storeMoney = (u) => !!(u.is_admin || (u.permissions.store && u.permissions.store.can_see_money));
+  app.get('/api/store/yarn', authenticate, requirePermission('store', 'view'), wrap(async (req, res) => res.json(await store.yarnStock({ q: req.query.q, onlyInStock: req.query.in_stock === '1' }))));
+  app.get('/api/store/fabrics', authenticate, requirePermission('store', 'view'), wrap(async (req, res) => res.json(await store.fabricsStock({ q: req.query.q, onlyInStock: req.query.in_stock === '1' }))));
+  app.get('/api/store/items', authenticate, requirePermission('store', 'view'), wrap(async (req, res) =>
+    res.json(await store.listItems({ q: req.query.q, lowOnly: req.query.low === '1', canSeeMoney: storeMoney(req.user) }))));
+  app.post('/api/store/items', authenticate, requirePermission('store', 'create'), wrap(async (req, res) => res.status(201).json(await store.saveItem(req.user, null, req.body || {}))));
+  app.put('/api/store/items/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await store.saveItem(req.user, Number(req.params.id), req.body || {}))));
+  app.delete('/api/store/items/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    await store.deleteItem(req.user, Number(req.params.id), req.body && req.body.reason);
+    res.status(204).end();
+  }));
+  app.get('/api/store/items/:id/movements', authenticate, requirePermission('store', 'view'), wrap(async (req, res) =>
+    res.json(await store.listMovements(Number(req.params.id), { canSeeMoney: storeMoney(req.user) }))));
+  app.post('/api/store/movements', authenticate, requirePermission('store', 'create'), wrap(async (req, res) =>
+    res.status(201).json(await store.addMovement(req.user, req.body || {}, { canSeeMoney: storeMoney(req.user) }))));
+  app.put('/api/store/movements/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await store.updateMovement(req.user, Number(req.params.id), req.body || {}))));
+  app.delete('/api/store/movements/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    await store.deleteMovement(req.user, Number(req.params.id), req.body && req.body.reason);
+    res.status(204).end();
+  }));
+
+
+  // Expense: the monthly cash book, categories (Admin keeps them), and the Debit Balance register.
+  const dhakaMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date()).slice(0, 7);
+  app.get('/api/expense/categories', authenticate, wrap(async (req, res) => {
+    const may = req.user.is_admin || (req.user.permissions.expense && (req.user.permissions.expense.can_view || req.user.permissions.expense.can_create));
+    if (!may) return res.status(403).json({ error: 'no access to expense' });
+    res.json(await expense.listCategories({ includeInactive: !!req.user.is_admin && req.query.all === '1' }));
+  }));
+  app.post('/api/expense/categories', authenticate, requireAdmin, wrap(async (req, res) => res.status(201).json(await expense.saveCategory(req.user, null, req.body || {}))));
+  app.put('/api/expense/categories/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await expense.saveCategory(req.user, Number(req.params.id), req.body || {}))));
+  app.get('/api/expense', authenticate, requirePermission('expense', 'view'), wrap(async (req, res) => res.json(await expense.cashBook(req.query.month || dhakaMonth()))));
+  app.get('/api/expense/:id', authenticate, requirePermission('expense', 'view'), wrap(async (req, res) => res.json(await expense.getEntry(Number(req.params.id)))));
+  app.post('/api/expense', authenticate, requirePermission('expense', 'create'), wrap(async (req, res) => {
+    const made = await expense.addEntry(req.user, req.body || {});
+    res.status(201).json(await expense.getEntry(made.id));
+  }));
+  app.put('/api/expense/:id', authenticate, requireAdmin, wrap(async (req, res) => { await expense.updateEntry(req.user, Number(req.params.id), req.body || {}); res.json(await expense.getEntry(Number(req.params.id))); }));
+  app.delete('/api/expense/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    await expense.deleteEntry(req.user, Number(req.params.id), req.body && req.body.reason);
+    res.status(204).end();
+  }));
+  app.get('/api/debit-balance', authenticate, requirePermission('debit_balance', 'view'), wrap(async (req, res) => res.json(await expense.debitBalance(req.query.month || dhakaMonth()))));
+  app.post('/api/debit-balance', authenticate, requirePermission('debit_balance', 'create'), wrap(async (req, res) => res.status(201).json(await expense.addDebit(req.user, req.body || {}))));
+  app.post('/api/debit-balance/:id/clear', authenticate, requirePermission('debit_balance', 'create'), wrap(async (req, res) =>
+    res.json(await expense.setCleared(req.user, Number(req.params.id), (req.body && req.body.cleared_on) === null ? null : (req.body && req.body.cleared_on) || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date())))));
+  app.put('/api/debit-balance/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await expense.updateDebit(req.user, Number(req.params.id), req.body || {}))));
+  app.delete('/api/debit-balance/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    await expense.deleteDebit(req.user, Number(req.params.id), req.body && req.body.reason);
+    res.status(204).end();
+  }));
+
+
+  // Salary: employees, hand-entered attendance, advances and fines, paid holidays (Admin), and the monthly pay run.
+  const sv = requirePermission('salary', 'view'); const sc = requirePermission('salary', 'create');
+  app.get('/api/salary/employees', authenticate, sv, wrap(async (req, res) => res.json(await salary.listEmployees({ includeInactive: req.query.all === '1' }))));
+  app.post('/api/salary/employees', authenticate, sc, wrap(async (req, res) => res.status(201).json({ id: await salary.saveEmployee(req.user, null, req.body || {}) })));
+  app.put('/api/salary/employees/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json({ id: await salary.saveEmployee(req.user, Number(req.params.id), req.body || {}) })));
+  app.get('/api/salary/holidays', authenticate, sv, wrap(async (req, res) => res.json(await salary.listHolidays(Number(req.query.year) || null))));
+  app.post('/api/salary/holidays', authenticate, requireAdmin, wrap(async (req, res) => { await salary.addHoliday(req.user, req.body || {}); res.status(201).json({ ok: true }); }));
+  app.delete('/api/salary/holidays/:date', authenticate, requireAdmin, wrap(async (req, res) => { await salary.deleteHoliday(req.user, req.params.date); res.status(204).end(); }));
+  app.get('/api/salary/attendance', authenticate, sv, wrap(async (req, res) => res.json(await salary.attendanceSheet(Number(req.query.employee_id), req.query.month))));
+  app.put('/api/salary/attendance', authenticate, sc, wrap(async (req, res) => res.json(await salary.saveAttendance(req.user, req.body || {}))));
+  app.get('/api/salary/adjustments', authenticate, sv, wrap(async (req, res) => res.json(await salary.listAdjustments(req.query.month))));
+  app.post('/api/salary/adjustments', authenticate, sc, wrap(async (req, res) => res.status(201).json({ id: await salary.addAdjustment(req.user, req.body || {}) })));
+  app.delete('/api/salary/adjustments/:id', authenticate, requireAdmin, wrap(async (req, res) => { await salary.deleteAdjustment(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  const sheet = require('./salarysheet');
+  app.get('/api/salary/sheet', authenticate, sv, wrap(async (req, res) => res.json(await sheet.getSheet(req.query.month))));
+  app.post('/api/salary/sheet', authenticate, sc, wrap(async (req, res) => res.status(201).json(await sheet.createSheet(req.user, (req.body || {}).month))));
+  app.post('/api/salary/sheet/:month/rows', authenticate, sc, wrap(async (req, res) => res.status(201).json({ id: await sheet.addRow(req.user, req.params.month, req.body || {}) })));
+  app.patch('/api/salary/rows/:id', authenticate, sc, wrap(async (req, res) => res.json(await sheet.updateCell(req.user, Number(req.params.id), req.body || {}))));
+  app.delete('/api/salary/rows/:id', authenticate, requireAdmin, wrap(async (req, res) => { await sheet.deleteRow(req.user, Number(req.params.id)); res.status(204).end(); }));
+  app.post('/api/salary/sheet/:month/finalize', authenticate, requireAdmin, wrap(async (req, res) => res.json(await sheet.setStatus(req.user, req.params.month, 'final'))));
+  app.post('/api/salary/sheet/:month/reopen', authenticate, requireAdmin, wrap(async (req, res) => res.json(await sheet.setStatus(req.user, req.params.month, 'draft'))));
+  app.get('/api/salary/runs', authenticate, sv, wrap(async (req, res) => res.json(await salary.listRuns(req.query.month))));
+  app.post('/api/salary/runs', authenticate, sc, wrap(async (req, res) => res.status(201).json(await salary.makeRuns(req.user, (req.body || {}).month))));
+  app.post('/api/salary/runs/:id/receive', authenticate, sc, wrap(async (req, res) => { await salary.receiveRun(req.user, Number(req.params.id)); res.json({ ok: true }); }));
+  app.delete('/api/salary/runs/:id', authenticate, requireAdmin, wrap(async (req, res) => { await salary.deleteRun(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+
+
+  // Stat: yarn in, returns and fabrics delivered by Job, computed from the other screens.
+  app.get('/api/stat', authenticate, requirePermission('stat', 'view'), wrap(async (req, res) => res.json(await stat.statReport(req.query))));
+
+
+  // Payments and party ledgers. Receivable side lives on the Bill page, payable side on Sub-Contract.
+  const ledgerPerm = { receivable: 'bill', payable: 'sub_contract' };
+  const sideOf = (req, res, next) => {
+    const m = ledgerPerm[req.params.side];
+    if (!m) return res.status(404).json({ error: 'unknown ledger' });
+    if (req.user.is_admin) return next();
+    const p = req.user.permissions[m];
+    if (p && p.can_view && p.can_see_money) return next();
+    res.status(403).json({ error: `no access to ${m} ledger` });
+  };
+  app.get('/api/bill-table/:side', authenticate, sideOf, wrap(async (req, res) => res.json(await payment.billTable(req.params.side, { partyId: req.query.party_id, q: req.query.q }))));
+  app.get('/api/ledger/:side', authenticate, sideOf, wrap(async (req, res) => res.json(await payment.balances(req.params.side))));
+  app.get('/api/ledger/:side/:partyId', authenticate, sideOf, wrap(async (req, res) => res.json(await payment.ledger(req.params.side, Number(req.params.partyId)))));
+  app.post('/api/payments', authenticate, wrap(async (req, res) => {
+    const body = req.body || {};
+    const m = { received: 'bill', paid: 'sub_contract' }[body.direction];
+    if (!m) return res.status(400).json({ error: 'direction must be received or paid' });
+    const p = req.user.permissions[m];
+    if (!req.user.is_admin && !(p && p.can_create && p.can_see_money)) return res.status(403).json({ error: `no create access to ${m}` });
+    res.status(201).json({ id: await payment.addPayment(req.user, body) });
+  }));
+  app.put('/api/payments/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json({ id: await payment.updatePayment(req.user, Number(req.params.id), req.body || {}) })));
+  app.delete('/api/payments/:id', authenticate, requireAdmin, wrap(async (req, res) => { await payment.deletePayment(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  app.get('/api/sub-contract/yarn-report', authenticate, requirePermission('sub_contract', 'view'), wrap(async (req, res) => res.json(await payment.yarnReport(req.query.month))));
+
+
+  // Monthly Report: money throughout, so it needs the Monthly Report view and money ticks.
+  app.get('/api/monthly-report', authenticate, requirePermission('monthly_report', 'view'), requirePermission('monthly_report', 'money'), wrap(async (req, res) => res.json(await monthly.monthlyReport(req.query.month))));
+
+  // Party master. Anyone with create access can add; only an Admin edits or deletes.
+  // A short list of party names for the drop-downs on the entry forms, so a Store user can pick a party
+  // without having access to the Party screen (and without seeing opening balances).
+  app.get('/api/parties/options', authenticate, wrap(async (req, res) => {
+    const may = req.user.is_admin || Object.values(req.user.permissions).some((p) => p.can_create);
+    if (!may) return res.status(403).json({ error: 'no access' });
+    const rows = await party.listParties({ q: req.query.q, limit: 20 });
+    res.json(rows.map(({ id, name_en, name_bn }) => ({ id, name_en, name_bn })));
+  }));
+  app.get('/api/parties', authenticate, requirePermission('party', 'view'), wrap(async (req, res) => {
+    const { q, limit, offset } = req.query;
+    const rows = await party.listParties({ q, limit, offset });
+    // Opening balances are money: hidden from users who may not see money.
+    const money = req.user.is_admin || (req.user.permissions.party && req.user.permissions.party.can_see_money);
+    res.json(money ? rows : rows.map(({ opening_receivable, opening_payable, opening_as_of, ...rest }) => rest));
+  }));
+  app.post('/api/parties', authenticate, requirePermission('party', 'create'), wrap(async (req, res) => {
+    const { confirm, ...body } = req.body;
+    res.status(201).json(await party.createParty(req.user, body, { confirm: confirm === true }));
+  }));
+  app.get('/api/parties/:id', authenticate, requirePermission('party', 'view'), wrap(async (req, res) => {
+    res.json({ party: await party.getParty(Number(req.params.id)), history: await party.partyHistory(Number(req.params.id)) });
+  }));
+  app.put('/api/parties/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    const { confirm, ...body } = req.body;
+    res.json(await party.updateParty(req.user, Number(req.params.id), body, { confirm: confirm === true }));
+  }));
+  app.delete('/api/parties/:id', authenticate, requireAdmin, wrap(async (req, res) => {
+    await party.deleteParty(req.user, Number(req.params.id), req.body && req.body.reason);
+    res.status(204).end();
+  }));
+
+  // In production the built web app (web/dist) is served from the same address as the API.
+  const dist = require('path').join(__dirname, '..', 'web', 'dist');
+  if (require('fs').existsSync(dist)) {
+    app.use(express.static(dist));
+    app.get(/^\/(?!api\/).*/, (req, res) => res.sendFile(require('path').join(dist, 'index.html')));
+  }
+
+  app.use((err, req, res, next) => {
+    if (err.status) {
+      const { status, message, ...rest } = err;
+      return res.status(status).json({ error: message, ...rest });
+    }
+    console.error(err);
+    res.status(500).json({ error: 'server error' });
+  });
+  return app;
+}
+
+module.exports = { createApp };
