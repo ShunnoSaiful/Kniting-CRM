@@ -39,7 +39,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE doc_record, doc_file, proforma_invoice, lc_doc, wastage_line, payment, salary_row, salary_sheet, pay_adjustment, pay_run, attendance, holiday, employee, cash_entry, debit_balance, expense_category, store_movement, store_item, balance_yarn, production_entry, machine, bill, fabrics_movement, yarn_movement, challan, job_attribute, job_yarn_line, job, app_setting, audit_log, password_reset, user_permission, party, counter, app_user RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE bank_txn, bank_account, app_role, doc_record, doc_file, proforma_invoice, lc_doc, wastage_line, payment, salary_row, salary_sheet, pay_adjustment, pay_run, attendance, holiday, employee, cash_entry, debit_balance, expense_category, store_movement, store_item, balance_yarn, production_entry, machine, bill, fabrics_movement, yarn_movement, challan, job_attribute, job_yarn_line, job, app_setting, audit_log, password_reset, user_permission, party, counter, app_user RESTART IDENTITY CASCADE');
   const { rows } = await pool.query(
     `INSERT INTO app_user (username, password_hash, full_name, is_admin) VALUES ('admin', $1, 'Admin', true) RETURNING *`,
     [await auth.hashPassword('secret1')]
@@ -1297,4 +1297,53 @@ test('doc module: records, uploads, PI numbering with carried-over terms, permis
   assert.equal((await api('GET', `/api/doc/lc?party_id=${pid2}`, { token: c })).body.length, 0);
   const folders = await api('GET', '/api/doc/folders', { token: c });
   assert.equal(folders.body.find((f) => f.name_en === 'Sawda Fashion').pi_count, 1);
+});
+
+test('bank accounts, credit vouchers and roles', async () => {
+  const a = await signIn('admin', 'secret1');
+  const mk = await api('POST', '/api/users', { token: a, body: { username: 'teller', password: 'pw123456', full_name: 'Teller' } });
+  await api('PUT', `/api/users/${mk.body.id}/permissions`, { token: a, body: { permissions: [{ module: 'bank', can_view: true, can_create: true }] } });
+  const t = await signIn('teller', 'pw123456');
+  const b1 = await api('POST', '/api/banks', { token: t, body: { holder_name: 'Shahidul Islam', bank_name: 'City Bank', account_no: '0123532201', branch: 'Farmgate' } });
+  assert.equal(b1.status, 201, JSON.stringify(b1.body));
+  assert.equal((await api('POST', '/api/banks', { token: t, body: { holder_name: 'X', bank_name: 'city bank', account_no: '0123532201' } })).status, 409);
+  assert.equal((await api('POST', '/api/banks', { token: t, body: { holder_name: '', bank_name: 'B', account_no: '1' } })).status, 400);
+  const id = b1.body.id;
+  assert.equal((await api('POST', '/api/bank-txns', { token: t, body: { account_id: id, kind: 'withdraw', amount: 10, txn_date: '2026-12-01' } })).status, 400); // empty account
+  assert.equal((await api('POST', '/api/bank-txns', { token: t, body: { account_id: id, kind: 'deposit', amount: 500, txn_date: '2026-12-01' } })).status, 201);
+  const w = await api('POST', '/api/bank-txns', { token: t, body: { account_id: id, kind: 'withdraw', amount: 120.5, txn_date: '2026-12-02' } });
+  assert.equal(w.status, 201);
+  let list = (await api('GET', '/api/banks', { token: t })).body;
+  assert.deepEqual(list.totals, { balance: 379.5, deposit: 500, withdraw: 120.5 });
+  assert.equal(list.accounts[0].balance, 379.5);
+  assert.equal((await api('POST', '/api/bank-txns', { token: t, body: { account_id: id, kind: 'withdraw', amount: 400, txn_date: '2026-12-03' } })).status, 400);
+  // only the Admin edits or deletes
+  assert.equal((await api('DELETE', `/api/bank-txns/${w.body.id}`, { token: t })).status, 403);
+  assert.equal((await api('PUT', `/api/bank-txns/${w.body.id}`, { token: a, body: { kind: 'withdraw', amount: 600, txn_date: '2026-12-02' } })).status, 400);
+  assert.equal((await api('DELETE', `/api/bank-txns/${w.body.id}`, { token: a, body: { reason: 'typo' } })).status, 204);
+  assert.equal((await api('GET', '/api/banks', { token: t })).body.totals.balance, 500);
+  const noBank = await api('POST', '/api/users', { token: a, body: { username: 'nobank', password: 'pw123456', full_name: 'No Bank' } });
+  assert.equal((await api('GET', '/api/banks', { token: await signIn('nobank', 'pw123456') })).status, 403);
+
+  // credit vouchers are received payments, numbered CV-001...
+  const p = await api('POST', '/api/parties', { token: a, body: { name_en: 'Credit Party' } });
+  const c1 = await api('POST', '/api/credit-vouchers', { token: a, body: { party_id: p.body.party.id, paid_on: '2026-12-05', method: 'cash', amount: 1500 } });
+  assert.equal(c1.status, 201, JSON.stringify(c1.body));
+  assert.equal(c1.body.voucher_no, 'CV-001');
+  assert.equal((await api('POST', '/api/credit-vouchers', { token: a, body: { party_id: p.body.party.id, paid_on: '2026-12-06', method: 'account', amount: 10 } })).body.voucher_no, 'CV-002');
+  assert.equal((await api('POST', '/api/credit-vouchers', { token: a, body: { party_id: p.body.party.id, paid_on: '2026-12-06', method: 'bogus', amount: 10 } })).status, 400);
+  const cl = await api('GET', '/api/credit-vouchers', { token: a });
+  assert.equal(cl.body.length, 2);
+  assert.equal((await api('GET', '/api/credit-vouchers', { token: t })).status, 403);
+
+  // roles: Admin only, validated, applied by the screen
+  assert.equal((await api('GET', '/api/roles', { token: t })).status, 403);
+  const r = await api('POST', '/api/roles', { token: a, body: { name: 'Accountant', permissions: [{ module: 'bill', can_view: true, can_see_money: true }, { module: 'expense', can_view: false }] } });
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal((await api('POST', '/api/roles', { token: a, body: { name: 'accountant', permissions: [] } })).status, 409);
+  assert.equal((await api('POST', '/api/roles', { token: a, body: { name: 'Bad', permissions: [{ module: 'nope', can_view: true }] } })).status, 400);
+  const roles = await api('GET', '/api/roles', { token: a });
+  assert.equal(roles.body[0].permissions.length, 1);
+  assert.equal((await api('DELETE', `/api/roles/${r.body.id}`, { token: a, body: { reason: 'test' } })).status, 204);
+  assert.equal((await api('GET', '/api/roles', { token: a })).body.length, 0);
 });

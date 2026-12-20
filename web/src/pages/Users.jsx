@@ -4,7 +4,7 @@ import { useI18n } from '../i18n.jsx';
 import Modal from '../components/Modal.jsx';
 
 const MODULES = ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'bill', 'stat',
-  'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'monthly_report', 'party', 'doc'];
+  'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'monthly_report', 'party', 'doc', 'bank'];
 // Starting ticks for each label. The Admin can change any of them for any user.
 const LABELS = {
   store: { modules: ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'store'], money: false },
@@ -45,6 +45,8 @@ function UserDialog({ id, onClose, onSaved }) {
   const { t } = useI18n();
   const [form, setForm] = useState({ username: '', password: '', full_name: '', email: '', language: 'bn', label: '', active: true, is_authorizer: false });
   const [perms, setPerms] = useState([]);
+  const [roles, setRoles] = useState([]);
+  useEffect(() => { api('GET', '/api/roles').then(setRoles).catch(() => {}); }, []);
   const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -112,6 +114,14 @@ function UserDialog({ id, onClose, onSaved }) {
                 </select>
               </label>
               <button type="button" className="link" onClick={() => setPerms(defaultsFor(form.label))}>{t('applyLabel')}</button>
+              {roles.length > 0 && (
+                <label>{t('rlApply')}
+                  <select value="" onChange={(e) => { const r = roles.find((x) => String(x.id) === e.target.value); if (r) setPerms(r.permissions.map((p) => ({ ...p }))); }}>
+                    <option value="">{t('none')}</option>
+                    {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+                  </select>
+                </label>
+              )}
               <h3>{t('permissions')}</h3>
               <table className="perm">
                 <thead><tr><th></th><th>{t('canView')}</th><th>{t('canCreate')}</th><th>{t('canMoney')}</th></tr></thead>

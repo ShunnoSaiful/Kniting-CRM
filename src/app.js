@@ -15,6 +15,7 @@ const wastage = require('./wastage');
 const docs = require('./docs');
 const stat = require('./stat');
 const payment = require('./payment');
+const extras = require('./extras');
 const monthly = require('./monthly');
 const mailer = require('./mailer');
 const { authenticate, requirePermission, requireAdmin } = require('./permissions');
@@ -404,6 +405,26 @@ function createApp() {
   }));
   app.put('/api/payments/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json({ id: await payment.updatePayment(req.user, Number(req.params.id), req.body || {}) })));
   app.delete('/api/payments/:id', authenticate, requireAdmin, wrap(async (req, res) => { await payment.deletePayment(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  // Bank accounts (module `bank`), Roles (Admin only) and the Credit Voucher list (money received; needs the Bill tick with money).
+  const billMoney = (req, res, next) => (req.user.is_admin || (req.user.permissions.bill && req.user.permissions.bill.can_view && req.user.permissions.bill.can_see_money) ? next() : res.status(403).json({ error: 'no access to credit vouchers' }));
+  app.get('/api/banks', authenticate, requirePermission('bank', 'view'), wrap(async (req, res) => res.json(await extras.listBanks())));
+  app.post('/api/banks', authenticate, requirePermission('bank', 'create'), wrap(async (req, res) => res.status(201).json({ id: await extras.addBank(req.user, req.body || {}) })));
+  app.put('/api/banks/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json({ id: await extras.updateBank(req.user, Number(req.params.id), req.body || {}) })));
+  app.delete('/api/banks/:id', authenticate, requireAdmin, wrap(async (req, res) => { await extras.deleteBank(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  app.get('/api/bank-txns', authenticate, requirePermission('bank', 'view'), wrap(async (req, res) => res.json(await extras.listTxns(req.query.account_id ? Number(req.query.account_id) : null))));
+  app.post('/api/bank-txns', authenticate, requirePermission('bank', 'create'), wrap(async (req, res) => res.status(201).json({ id: await extras.addTxn(req.user, req.body || {}) })));
+  app.put('/api/bank-txns/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json({ id: await extras.updateTxn(req.user, Number(req.params.id), req.body || {}) })));
+  app.delete('/api/bank-txns/:id', authenticate, requireAdmin, wrap(async (req, res) => { await extras.deleteTxn(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  app.get('/api/roles', authenticate, requireAdmin, wrap(async (req, res) => res.json(await extras.listRoles())));
+  app.post('/api/roles', authenticate, requireAdmin, wrap(async (req, res) => res.status(201).json({ id: await extras.saveRole(req.user, null, req.body || {}) })));
+  app.put('/api/roles/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json({ id: await extras.saveRole(req.user, Number(req.params.id), req.body || {}) })));
+  app.delete('/api/roles/:id', authenticate, requireAdmin, wrap(async (req, res) => { await extras.deleteRole(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  app.get('/api/credit-vouchers', authenticate, billMoney, wrap(async (req, res) => res.json(await extras.listCredits())));
+  app.post('/api/credit-vouchers', authenticate, wrap(async (req, res) => {
+    const p = req.user.permissions.bill;
+    if (!req.user.is_admin && !(p && p.can_create && p.can_see_money)) return res.status(403).json({ error: 'no create access to credit vouchers' });
+    res.status(201).json(await extras.addCredit(req.user, req.body || {}));
+  }));
   app.get('/api/sub-contract/yarn-report', authenticate, requirePermission('sub_contract', 'view'), wrap(async (req, res) => res.json(await payment.yarnReport(req.query.month))));
 
 

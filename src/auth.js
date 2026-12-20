@@ -8,7 +8,7 @@ const SECRET = process.env.JWT_SECRET || 'dev-only-change-me';
 const MODULES = [
   'yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery',
   'bill', 'stat', 'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'monthly_report',
-  'party', 'doc', 'users',
+  'party', 'doc', 'users', 'bank',
 ];
 
 // Starting ticks for the three labels. An Admin can change any of them for any user.

@@ -26,7 +26,18 @@ const P = {
   settings: 'M12 15a3 3 0 100-6 3 3 0 000 6zM4 12h2M18 12h2M12 4v2M12 18v2M6.3 6.3l1.4 1.4M16.3 16.3l1.4 1.4M6.3 17.7l1.4-1.4M16.3 7.7l1.4-1.4',
   print_sample: 'M6 9V3h12v6M6 18H4v-6h16v6h-2M7 14h10v7H7z',
   signature: 'M3 21l3-1 12-12-2-2L4 18zM14 6l2 2',
+  bank: 'M3 10l9-6 9 6M5 10v8M9 10v8M15 10v8M19 10v8M3 20h18',
+  credit_voucher: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 9h6M12 7v4',
+  roles: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4',
   menu: 'M4 6h16M4 12h16M4 18h16',
+  moon: 'M20 14.5A8 8 0 019.5 4 8 8 0 1020 14.5z',
+  sun: 'M12 16a4 4 0 100-8 4 4 0 000 8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5',
+  chevron: 'M6 9l6 6 6-6',
+  globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18',
+  bell: 'M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 21h4',
+  csv: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6',
+  printer: 'M6 9V3h12v6M6 18H4v-6h16v6h-2M7 14h10v7H7z',
+  search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5',
 };
 export default function Icon({ name, size = 18 }) {
   return (
