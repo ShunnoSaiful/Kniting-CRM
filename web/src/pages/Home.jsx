@@ -1,0 +1,70 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { api } from '../api.js';
+import { useI18n } from '../i18n.jsx';
+import Pie from '../components/Pie.jsx';
+
+// Metrics in the order the client listed them. unit: kg, taka or none. Stock is always "now".
+const CARDS = [
+  ['yarn_stock', 'hmYarnStock', '/store', 'kg'], ['fabrics_stock', 'hmFabricsStock', '/store', 'kg'],
+  ['total_bill', 'hmTotalBill', '/bill', 'tk'], ['total_payment', 'hmTotalPayment', '/bill', 'tk'],
+  ['total_expense', 'hmTotalExpense', '/expense', 'tk'], ['total_production', 'hmTotalProduction', '/production', 'kg'],
+  ['production_amount', 'hmProdAmount', '/production', 'tk'], ['wastage_qty', 'hmWastageQty', '/wastage_delivery', 'kg'],
+  ['wastage_amount', 'hmWastageAmount', '/wastage_delivery', 'tk'], ['waiting_approval', 'hmWaiting', '/fabrics_delivery', ''],
+];
+const AMOUNT_PIE = ['total_bill', 'total_payment', 'total_expense', 'production_amount', 'wastage_amount'];
+const KG_PIE = ['yarn_stock', 'fabrics_stock', 'total_production', 'wastage_qty'];
+const LABEL = { total_bill: 'hmTotalBill', total_payment: 'hmTotalPayment', total_expense: 'hmTotalExpense', production_amount: 'hmProdAmount', wastage_amount: 'hmWastageAmount',
+  yarn_stock: 'hmYarnStock', fabrics_stock: 'hmFabricsStock', total_production: 'hmTotalProduction', wastage_qty: 'hmWastageQty' };
+const PERIODS = [['day', 'hmDaily'], ['month', 'hmMonthly'], ['year', 'hmYearly'], ['total', 'hmTotal']];
+const PIES = [['year', 'hmYearly'], ['month', 'hmMonthly'], ['total', 'hmTotal']];
+
+export default function Home({ user }) {
+  const { t, lang } = useI18n();
+  const [period, setPeriod] = useState('month');
+  const [d, setD] = useState(null);
+  const [pies, setPies] = useState(null);
+  const [err, setErr] = useState('');
+  const num = (n, max = 2) => Number(n).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-US', { maximumFractionDigits: max });
+  useEffect(() => { api('GET', `/api/dashboard?period=${period}`).then(setD).catch((e) => setErr(e.message)); }, [period]);
+  useEffect(() => { Promise.all(PIES.map(([p]) => api('GET', `/api/dashboard?period=${p}`))).then((r) => setPies(Object.fromEntries(PIES.map(([p], i) => [p, r[i]])))).catch(() => {}); }, []);
+  if (err) return <p className="error">{err}</p>;
+  if (!d) return null;
+  const cards = CARDS.filter(([k]) => d[k] !== undefined);
+  const slices = (data, keys) => keys.filter((k) => data[k] !== undefined).map((k) => ({ key: k, label: t(LABEL[k]), value: data[k] }));
+  return (
+    <>
+      <div className="home-hello">
+        <h3>{t('hmHello')}, {user.full_name}</h3>
+        <p className="muted">{d.from ? `${d.from}${d.to !== d.from ? ` → ${d.to.slice(0, 7) === d.from.slice(0, 7) && period === 'month' ? d.from.slice(0, 7) : d.to}` : ''}` : t('hmAllTime')}</p>
+      </div>
+      <div className="toolbar" role="tablist">
+        {PERIODS.map(([k, l]) => <button key={k} role="tab" aria-selected={period === k} className={period === k ? '' : 'secondary'} onClick={() => setPeriod(k)}>{t(l)}</button>)}
+      </div>
+      {cards.length === 0 ? <p className="muted">{t('hmNone')}</p> : (
+        <div className="kpis">
+          {cards.map(([k, label, to, unit]) => (
+            <Link key={k} to={to} className="kpi">
+              <span className="kpi-label">{t(label)}{(k === 'yarn_stock' || k === 'fabrics_stock') ? ` (${t('hmNow')})` : ''}</span>
+              <strong>{unit === 'tk' ? '৳ ' : ''}{num(d[k], unit === 'kg' ? 3 : 2)}{unit === 'kg' ? ' kg' : ''}</strong>
+            </Link>
+          ))}
+        </div>
+      )}
+      {pies && (
+        <div className="pies">
+          {PIES.map(([p, l]) => {
+            const money = slices(pies[p], AMOUNT_PIE), kgs = slices(pies[p], KG_PIE);
+            return (
+              <div key={p} className="pie-col">
+                <h4>{t(l)}</h4>
+                {money.length > 0 && <Pie title={`${t('hmAmounts')} (৳)`} slices={money} format={(v) => num(v)} />}
+                {kgs.length > 0 && <Pie title={`${t('hmQuantities')} (kg)`} slices={kgs} format={(v) => num(v, 3)} />}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </>
+  );
+}
