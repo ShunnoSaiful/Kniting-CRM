@@ -27,3 +27,9 @@ if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
   process.exit(1);
 }
 module.exports = { pool, tx };
+try {
+  const u = new URL(process.env.DATABASE_URL || '');
+  console.log('DB host:', u.hostname, '| port:', u.port, '| user:', u.username, '| db:', u.pathname);
+} catch (e) {
+  console.log('DATABASE_URL is not a valid URL, starts with:', (process.env.DATABASE_URL || '').slice(0, 15));
+}
