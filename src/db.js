@@ -22,5 +22,8 @@ async function tx(fn) {
     client.release();
   }
 }
-
+if (process.env.NODE_ENV === 'production' && !process.env.DATABASE_URL) {
+  console.error('DATABASE_URL is not set');
+  process.exit(1);
+}
 module.exports = { pool, tx };
