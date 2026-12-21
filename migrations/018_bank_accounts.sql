@@ -1,5 +1,6 @@
+-- Safe to run on a database that already got the earlier 018_bank_roles.sql (same tables, plus the since-removed roles table).
 -- Bank accounts with deposit/withdraw entries.
-CREATE TABLE bank_account (
+CREATE TABLE IF NOT EXISTS bank_account (
   id          bigserial PRIMARY KEY,
   holder_name text NOT NULL,
   bank_name   text NOT NULL,
@@ -13,9 +14,9 @@ CREATE TABLE bank_account (
   deleted_at  timestamptz,
   deleted_by  bigint REFERENCES app_user (id)
 );
-CREATE UNIQUE INDEX bank_account_no_key ON bank_account (lower(bank_name), account_no) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS bank_account_no_key ON bank_account (lower(bank_name), account_no) WHERE deleted_at IS NULL;
 
-CREATE TABLE bank_txn (
+CREATE TABLE IF NOT EXISTS bank_txn (
   id          bigserial PRIMARY KEY,
   account_id  bigint NOT NULL REFERENCES bank_account (id),
   txn_date    date NOT NULL,
@@ -29,4 +30,6 @@ CREATE TABLE bank_txn (
   deleted_at  timestamptz,
   deleted_by  bigint REFERENCES app_user (id)
 );
-CREATE INDEX bank_txn_account_idx ON bank_txn (account_id, txn_date, id);
+CREATE INDEX IF NOT EXISTS bank_txn_account_idx ON bank_txn (account_id, txn_date, id);
+
+DROP TABLE IF EXISTS app_role;
