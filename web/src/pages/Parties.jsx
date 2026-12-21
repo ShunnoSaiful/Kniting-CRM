@@ -5,6 +5,9 @@ import { useList } from '../hooks.js';
 import Modal from '../components/Modal.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Field from '../components/Field.jsx';
+import { Inp } from '../components/Inputs.jsx';
+import { PartySchema, check } from '../schemas.js';
+import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const EMPTY = { name_en: '', name_bn: '', phone: '', address: '', opening_receivable: '', opening_payable: '', opening_as_of: '' };
 
@@ -20,7 +23,7 @@ export default function Parties({ user }) {
   return (
     <section>
       <div className="toolbar">
-        <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
         {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
       </div>
       <DataTable
@@ -35,7 +38,7 @@ export default function Parties({ user }) {
         rowActions={(p) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', party: p })}>{t('view')}</button>
-            {user.is_admin && <button className="link" onClick={() => setDialog({ type: 'form', party: p })}>{t('edit')}</button>}
+            {canDo(user, 'party', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', party: p })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', party: p })}>{t('delete')}</button>}
           </>
         )}
@@ -56,6 +59,8 @@ function PartyForm({ party, onClose, onSaved }) {
 
   async function save(confirm = false) {
     setError('');
+    const bad = check(PartySchema, form, t);
+    if (bad) return setError(bad);
     const body = { ...form, confirm };
     if (party && body.opening_as_of) body.opening_as_of = String(body.opening_as_of).slice(0, 10);
     try {
@@ -133,7 +138,7 @@ function ViewDialog({ party, onClose }) {
       </div>
       <h3>{t('history')}</h3>
       <ul>{data.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} — {h.action} — {h.by}</li>)}</ul>
-      <button onClick={() => window.print()}>{t('print')}</button>
+      <PrintGate><button onClick={() => window.print()}>{t('print')}</button></PrintGate>
     </Modal>
   );
 }

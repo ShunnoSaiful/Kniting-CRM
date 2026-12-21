@@ -1,0 +1,5 @@
+/* Layer order: later layers win. The old hand-written CSS sits below Mantine, so Mantine components keep their own look. */
+@layer theme, base, legacy, mantine, components, utilities;
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+@import "./styles.css" layer(legacy);

@@ -143,7 +143,7 @@ async function createFabricsChallan(actor, kind, input, { confirm = false } = {}
 async function getFabricsChallan(id, { canSeeMoney }) {
   const { rows: [h] } = await pool.query(
     `SELECT c.*, to_char(c.doc_date, 'YYYY-MM-DD') AS doc_date_s, p.name_en AS party_name_en, p.name_bn AS party_name_bn, p.address AS party_address, p.phone AS party_phone,
-            u.full_name AS approved_by_name
+            u.full_name AS approved_by_name, c.signature_mode
        FROM challan c JOIN party p ON p.id = c.party_id LEFT JOIN app_user u ON u.id = c.approved_by
       WHERE c.id = $1 AND c.deleted_at IS NULL AND c.kind IN ('fabrics_delivery', 'fabrics_received')`, [id]);
   if (!h) throw httpError(404, 'challan not found');

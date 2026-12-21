@@ -6,6 +6,9 @@ import Modal from '../components/Modal.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Field from '../components/Field.jsx';
 import { Head, useCompany } from '../components/Documents.jsx';
+import { Inp, Txt } from '../components/Inputs.jsx';
+import PartyPicker from '../components/PartyPicker.jsx';
+import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
 const dmy = (s) => (s ? String(s).slice(0, 10).split('-').reverse().join('.') : '');
@@ -54,7 +57,7 @@ export function RecordPage({ section, user }) {
     <section>
       <div className="toolbar">
         <span style={{ flex: 1 }} />
-        {section === 'quotation' && <button className="secondary" onClick={printList}>{t('dcPrintList')}</button>}
+        {section === 'quotation' && <PrintGate><button className="secondary" onClick={printList}>{t('dcPrintList')}</button></PrintGate>}
         {canCreate(user) && <button onClick={() => setDialog({ type: 'form' })}>{t(spec.create)}</button>}
       </div>
       <DataTable
@@ -67,7 +70,7 @@ export function RecordPage({ section, user }) {
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
-            {user.is_admin && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
+            {canDo(user, 'doc', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>
         )}
@@ -98,7 +101,7 @@ function RecordForm({ section, id, onClose, onSaved }) {
         <div className="grid3">
           {spec.date && <Field label={t('date')} type="date" value={f.doc_date || ''} onChange={set('doc_date')} required />}
           {spec.fields.map(([k, l]) => (k === 'description' && section === 'notice'
-            ? <label key={k} style={{ gridColumn: '1 / -1' }}>{t(l)}<textarea rows="6" value={f[k] || ''} onChange={set(k)} required /></label>
+            ? <label key={k} style={{ gridColumn: '1 / -1' }}>{t(l)}<Txt rows="6" value={f[k] || ''} onChange={set(k)} required /></label>
             : <Field key={k} label={t(l)} value={f[k] || ''} onChange={set(k)} />))}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
@@ -120,7 +123,7 @@ function RecordView({ section, id, co, print, onClose }) {
   };
   return (
     <Modal title={r.description} onClose={onClose} wide>
-      <div className="toolbar"><button onClick={doPrint}>{section === 'quotation' ? t('dcPrintList') : t('print')}</button></div>
+      <div className="toolbar"><PrintGate><button onClick={doPrint}>{section === 'quotation' ? t('dcPrintList') : t('print')}</button></PrintGate></div>
       <dl className="view-list">
         {section === 'notice' && <><dt>{t('date')}</dt><dd>{day(r.doc_date)}</dd></>}
         {SECTIONS[section].fields.map(([k, l]) => <Fragment key={k}><dt>{t(l)}</dt><dd>{r.data[k]}</dd></Fragment>)}
@@ -235,7 +238,7 @@ export function DocFiles({ user }) {
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => openFile(`/api/doc/files/${r.id}/content`, false)}>{t('view')}</button>
-            <button className="link" onClick={() => openFile(`/api/doc/files/${r.id}/content`, true)}>{t('print')}</button>
+            <PrintGate><button className="link" onClick={() => openFile(`/api/doc/files/${r.id}/content`, true)}>{t('print')}</button></PrintGate>
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>
         )}
@@ -263,7 +266,7 @@ function UploadForm({ url, accept, extra = [], base = {}, onClose, onSaved }) {
   return (
     <Modal title={t('dcUpload')} onClose={onClose}>
       <form onSubmit={save} className="job-form">
-        <label>{t('dcFile')}<input type="file" accept={accept} onChange={(e) => setFile(e.target.files[0] || null)} required /></label>
+        <label>{t('dcFile')}<Inp type="file" accept={accept} onChange={(e) => setFile(e.target.files[0] || null)} required /></label>
         <Field label={t('dcDescription')} value={f.description || ''} onChange={(e) => setF({ ...f, description: e.target.value })} />
         {extra.map(([k, l]) => <Field key={k} label={t(l)} value={f[k] || ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} />)}
         {error && <p className="error" role="alert">{error}</p>}
@@ -277,35 +280,108 @@ function UploadForm({ url, accept, extra = [], base = {}, onClose, onSaved }) {
 export function LcPage({ user }) {
   const { t, lang } = useI18n();
   const [folders, setFolders] = useState([]);
-  const [party, setParty] = useState(null);
+  const [party, setParty] = useState(null); // { id, name_en, name_bn, start }
+  const [tab, setTab] = useState('folders');
+  const [ask, setAsk] = useState(null); // 'pi' | 'lc' | 'folder'
   const [q, setQ] = useState('');
-  useEffect(() => { api('GET', '/api/doc/folders').then(setFolders); }, [party]);
-  if (party) return <PartyFolder party={party} user={user} onBack={() => setParty(null)} />;
+  const [allLc, setAllLc] = useState([]);
+  const [allPi, setAllPi] = useState([]);
+  useEffect(() => {
+    api('GET', '/api/doc/folders').then(setFolders);
+    api('GET', '/api/doc/lc').then(setAllLc).catch(() => {});
+    api('GET', '/api/doc/pi').then(setAllPi).catch(() => {});
+  }, [party]);
+  if (party) return <PartyFolder party={party} start={party.start} user={user} onBack={() => setParty(null)} />;
   const shown = folders.filter((p) => `${p.name_en} ${p.name_bn || ''}`.toLowerCase().includes(q.toLowerCase()));
+  const open = (id, name, start) => setParty({ id, name_en: name, name_bn: '', start });
+  const tabs = [['folders', t('dcFolders'), folders.length], ['pi', 'PI', allPi.length], ['lc', t('dcLc'), allLc.length]];
   return (
     <section>
-      <div className="toolbar"><input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      <div className="folders">
-        {shown.slice(0, 60).map((p) => (
-          <button key={p.id} className="folder" onClick={() => setParty(p)}>
-            <span className="folder-ic" aria-hidden>📁</span>
-            <strong>{lang === 'bn' && p.name_bn ? p.name_bn : p.name_en}</strong>
-            <small>PI {p.pi_count} · LC {p.lc_count}</small>
-          </button>
-        ))}
-        {!shown.length && <p className="muted">{t('noRows')}</p>}
-        {shown.length > 60 && <p className="muted" style={{ gridColumn: '1 / -1' }}>{`60 / ${shown.length} — ${t('search')}`}</p>}
+      <div className="toolbar">
+        {tab === 'folders' && <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />}
+        <span style={{ flex: 1 }} />
+        {canDo(user, 'party', 'can_create') && <button className="secondary" onClick={() => setAsk('folder')}>{t('dcCreateFolder')}</button>}
+        {canCreate(user) && <button onClick={() => setAsk('pi')}>{t('dcCreatePi')}</button>}
+        {canCreate(user) && <button onClick={() => setAsk('lc')}>{t('dcCreateLc')}</button>}
       </div>
+      <div className="page-tabs">
+        {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? '' : 'secondary'} onClick={() => setTab(k)}>{label} ({n})</button>)}
+      </div>
+      {tab === 'folders' && (
+        <div className="folders">
+          {shown.slice(0, 60).map((p) => (
+            <button key={p.id} className="folder" onClick={() => setParty(p)}>
+              <span className="folder-ic" aria-hidden>📁</span>
+              <strong>{lang === 'bn' && p.name_bn ? p.name_bn : p.name_en}</strong>
+              <small>PI {p.pi_count} · LC {p.lc_count}</small>
+            </button>
+          ))}
+          {!shown.length && <p className="muted">{t('noRows')}</p>}
+          {shown.length > 60 && <p className="muted" style={{ gridColumn: '1 / -1' }}>{`60 / ${shown.length} — ${t('search')}`}</p>}
+        </div>
+      )}
+      {tab === 'pi' && (
+        <DataTable
+          columns={[{ key: 'pi_no', label: 'PI No' }, { key: 'party_name', label: t('party') }, { key: 'doc_date', label: t('date') }, { key: 'description', label: t('dcDescription') }, { key: 'amount', label: t('amount'), num: true }, { key: 'created_at', label: t('dcCreated') }]}
+          rows={allPi}
+          rowActions={(r) => <button className="link" onClick={() => open(r.party_id, r.party_name)}>{t('view')}</button>}
+        />
+      )}
+      {tab === 'lc' && (
+        <DataTable
+          columns={[{ key: 'party_name', label: t('party') }, { key: 'description', label: t('dcDescription') }, { key: 'buyer', label: t('buyer') }, { key: 'order_no', label: t('order') }, { key: 'fabric_type', label: 'F/T' }, { key: 'created_at', label: t('dcCreated') }]}
+          rows={allLc}
+          rowActions={(r) => (
+            <>
+              <button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, false)}>{t('view')}</button>
+              <PrintGate><button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, true)}>{t('print')}</button></PrintGate>
+            </>
+          )}
+        />
+      )}
+      {ask === 'folder' && <NewFolder onClose={() => setAsk(null)} onMade={(p) => { setAsk(null); setParty({ ...p, start: null }); }} />}
+      {(ask === 'pi' || ask === 'lc') && <PickParty onClose={() => setAsk(null)} onPick={(id, name) => { setAsk(null); open(id, name, ask); }} />}
     </section>
   );
 }
 
-function PartyFolder({ party, user, onBack }) {
+function PickParty({ onClose, onPick }) {
+  const { t } = useI18n();
+  return (
+    <Modal title={t('party')} onClose={onClose}>
+      <PartyPicker label={t('party')} value={null} onChange={(id, name) => id && onPick(id, name)} />
+    </Modal>
+  );
+}
+
+// A folder is a party: making one adds the party, which then shows up everywhere else too.
+function NewFolder({ onClose, onMade }) {
+  const { t } = useI18n();
+  const [f, setF] = useState({ name_en: '', name_bn: '' });
+  const [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault(); setError('');
+    try { const r = await api('POST', '/api/parties', { ...f, confirm: true }); onMade({ id: r.party.id, name_en: r.party.name_en, name_bn: r.party.name_bn }); }
+    catch (err) { setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError')); }
+  }
+  return (
+    <Modal title={t('dcCreateFolder')} onClose={onClose}>
+      <form onSubmit={save}>
+        <Inp label={`${t('party')} (English)`} value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} required />
+        <Inp label={`${t('party')} (বাংলা)`} value={f.name_bn} onChange={(e) => setF({ ...f, name_bn: e.target.value })} />
+        {error && <p className="error" role="alert">{error}</p>}
+        <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>
+      </form>
+    </Modal>
+  );
+}
+
+function PartyFolder({ party, user, onBack, start }) {
   const { t, lang } = useI18n();
   const [tab, setTab] = useState('pi');
   const [pis, setPis] = useState([]);
   const [lcs, setLcs] = useState([]);
-  const [dialog, setDialog] = useState(null);
+  const [dialog, setDialog] = useState(start ? { type: start } : null);
   const [layer, print] = usePrintLayer();
   const co = useCompany();
   const load = () => { api('GET', `/api/doc/pi?party_id=${party.id}`).then(setPis); api('GET', `/api/doc/lc?party_id=${party.id}`).then(setLcs); };
@@ -331,8 +407,8 @@ function PartyFolder({ party, user, onBack }) {
           rowActions={(r) => (
             <>
               <button className="link" onClick={() => setDialog({ type: 'piview', id: r.id })}>{t('dcViewDoc')}</button>
-              <button className="link" onClick={() => printPi(r.id)}>{t('print')}</button>
-              {user.is_admin && <button className="link" onClick={() => setDialog({ type: 'pi', id: r.id })}>{t('edit')}</button>}
+              <PrintGate><button className="link" onClick={() => printPi(r.id)}>{t('print')}</button></PrintGate>
+              {canDo(user, 'doc', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'pi', id: r.id })}>{t('edit')}</button>}
               {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', url: `/api/doc/pi/${r.id}`, name: r.pi_no })}>{t('delete')}</button>}
             </>
           )}
@@ -346,7 +422,7 @@ function PartyFolder({ party, user, onBack }) {
             rowActions={(r) => (
               <>
                 <button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, false)}>{t('view')}</button>
-                <button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, true)}>{t('print')}</button>
+                <PrintGate><button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, true)}>{t('print')}</button></PrintGate>
                 {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', url: `/api/doc/lc/${r.id}`, name: r.description })}>{t('delete')}</button>}
               </>
             )}
@@ -388,14 +464,14 @@ function PiForm({ party, id, onClose, onSaved }) {
         <div className="grid4">
           <Field label={t('dcPiNo')} value={f.pi_no ?? info.pi_no} onChange={set('pi_no')} readOnly={!!id} className={id ? 'readonly' : ''} title={t('dcPiNoHint')} />
           <Field label={t('date')} type="date" value={f.doc_date} onChange={set('doc_date')} required />
-          <label>{t('dcPartyName')}<input value={info.party.name_en} readOnly className="readonly" tabIndex={-1} /></label>
-          <label>{t('dcAddress')}<input value={info.party.address || ''} readOnly className="readonly" tabIndex={-1} /></label>
+          <label>{t('dcPartyName')}<Inp value={info.party.name_en} readOnly className="readonly" tabIndex={-1} /></label>
+          <label>{t('dcAddress')}<Inp value={info.party.address || ''} readOnly className="readonly" tabIndex={-1} /></label>
         </div>
         <div className="grid4">
-          <label style={{ gridColumn: 'span 2' }}>{t('dcDescription')}<textarea rows="2" value={f.description || ''} onChange={set('description')} required /></label>
+          <label style={{ gridColumn: 'span 2' }}>{t('dcDescription')}<Txt rows="2" value={f.description || ''} onChange={set('description')} required /></label>
           <Field label={t('dcQuantity')} value={f.quantity || ''} onChange={set('quantity')} />
           <Field label={t('dcUnitPrice')} value={f.price || ''} onChange={set('price')} />
-          <label>{t('dcAmount')}<input value={amount || f.amount || ''} readOnly className="readonly" tabIndex={-1} /></label>
+          <label>{t('dcAmount')}<Inp value={amount || f.amount || ''} readOnly className="readonly" tabIndex={-1} /></label>
           <div style={{ gridColumn: 'span 3' }}><Field label={t('remarks')} value={f.remarks || ''} onChange={set('remarks')} /></div>
         </div>
         {!id && info.has_previous && <p className="muted">{t('dcCarried')}</p>}
@@ -416,7 +492,7 @@ function PiView({ id, co, print, onClose }) {
   if (!pi) return null;
   return (
     <Modal title={`PI — ${pi.pi_no}`} onClose={onClose} wide>
-      <div className="toolbar"><button onClick={() => print(<PiSheet co={co} pi={pi} />)}>{t('print')}</button></div>
+      <div className="toolbar"><PrintGate><button onClick={() => print(<PiSheet co={co} pi={pi} />)}>{t('print')}</button></PrintGate></div>
       <dl className="view-list">
         <dt>{t('dcPiNo')}</dt><dd>{pi.pi_no}</dd><dt>{t('date')}</dt><dd>{day(pi.doc_date)}</dd>
         <dt>{t('dcPartyName')}</dt><dd>{pi.party_name}</dd><dt>{t('dcAddress')}</dt><dd>{pi.party_address}</dd>

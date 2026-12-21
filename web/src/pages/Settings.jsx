@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Field from '../components/Field.jsx';
+import { Inp } from '../components/Inputs.jsx';
 
 // Admin-only: company details for the print header, and the mail server used for password-reset emails.
 export default function Settings() {
@@ -55,7 +56,7 @@ export default function Settings() {
         <Field label={t('stBankBranch')} value={f.company_bank_branch} onChange={set('company_bank_branch')} />
         <Field label={t('stBankAccount')} value={f.company_bank_account} onChange={set('company_bank_account')} />
         <div className="logo-row">
-          <label className="file-btn">{t('stLogo')}<input type="file" accept="image/png,image/jpeg" hidden onChange={pickLogo} /></label>
+          <label className="file-btn">{t('stLogo')}<Inp type="file" accept="image/png,image/jpeg" hidden onChange={pickLogo} /></label>
           {f.company_logo ? <><img src={f.company_logo} alt="" className="logo-preview" /><button type="button" className="secondary" onClick={() => setF({ ...f, company_logo: '' })}>{t('delete')}</button></> : <span className="muted">PNG / JPEG, 300 KB</span>}
         </div>
         <h3>{t('mailServer')}</h3>
@@ -72,7 +73,7 @@ export default function Settings() {
         <div className="toolbar"><button type="submit">{t('save')}</button></div>
       </form>
       <div className="toolbar">
-        <input type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="name@example.com" />
+        <Inp type="email" value={testTo} onChange={(e) => setTestTo(e.target.value)} placeholder="name@example.com" />
         <button type="button" onClick={sendTest} disabled={!testTo}>{t('sendTest')}</button>
       </div>
       {msg && <p role="status">{msg}</p>}

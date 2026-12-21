@@ -62,12 +62,12 @@ async function createUser(actor, { username, password, full_name, email = null, 
     );
     const user = rows[0];
     const def = label ? LABEL_DEFAULTS[label] : null;
-    const rowsToWrite = permissions || (def ? def.modules.map((m) => ({ module: m, can_view: true, can_create: true, can_see_money: def.money })) : []);
+    const rowsToWrite = permissions || (def ? def.modules.map((m) => ({ module: m, can_view: true, can_create: true, can_edit: false, can_print: true, can_see_money: def.money })) : []);
     for (const p of rowsToWrite) {
       if (!MODULES.includes(p.module)) throw Object.assign(new Error(`unknown module ${p.module}`), { status: 400 });
       await c.query(
-        `INSERT INTO user_permission (user_id, module, can_view, can_create, can_see_money) VALUES ($1, $2, $3, $4, $5)`,
-        [user.id, p.module, !!p.can_view, !!p.can_create, !!p.can_see_money]
+        `INSERT INTO user_permission (user_id, module, can_view, can_create, can_edit, can_print, can_see_money) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [user.id, p.module, !!p.can_view, !!p.can_create, !!p.can_edit, !!p.can_print, !!p.can_see_money]
       );
     }
     await writeAudit(c, { userId: actor.id, table: 'app_user', rowId: user.id, action: 'create', newValues: { ...user, permissions: rowsToWrite } });
@@ -75,16 +75,16 @@ async function createUser(actor, { username, password, full_name, email = null, 
   });
 }
 
-// Replaces a user's per-module ticks. Edit and delete are never granted here: they stay Admin-only.
+// Replaces a user's per-module ticks (view, create, edit, print, see money). Delete is never granted here: it stays Admin-only.
 async function setPermissions(actor, userId, permissions) {
   return tx(async (c) => {
-    const before = (await c.query('SELECT module, can_view, can_create, can_see_money FROM user_permission WHERE user_id = $1 ORDER BY module', [userId])).rows;
+    const before = (await c.query('SELECT module, can_view, can_create, can_edit, can_print, can_see_money FROM user_permission WHERE user_id = $1 ORDER BY module', [userId])).rows;
     await c.query('DELETE FROM user_permission WHERE user_id = $1', [userId]);
     for (const p of permissions) {
       if (!MODULES.includes(p.module)) throw Object.assign(new Error(`unknown module ${p.module}`), { status: 400 });
       await c.query(
-        `INSERT INTO user_permission (user_id, module, can_view, can_create, can_see_money) VALUES ($1, $2, $3, $4, $5)`,
-        [userId, p.module, !!p.can_view, !!p.can_create, !!p.can_see_money]
+        `INSERT INTO user_permission (user_id, module, can_view, can_create, can_edit, can_print, can_see_money) VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [userId, p.module, !!p.can_view, !!p.can_create, !!p.can_edit, !!p.can_print, !!p.can_see_money]
       );
     }
     await writeAudit(c, { userId: actor.id, table: 'user_permission', rowId: userId, action: 'update', oldValues: { permissions: before }, newValues: { permissions } });

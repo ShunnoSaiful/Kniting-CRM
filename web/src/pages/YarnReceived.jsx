@@ -6,6 +6,8 @@ import Modal from '../components/Modal.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Field from '../components/Field.jsx';
 import PartyPicker from '../components/PartyPicker.jsx';
+import { Inp } from '../components/Inputs.jsx';
+import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const KINDS = ['m_dia', 'f_dia', 'sl', 'f_gsm', 'color'];
 const SINGLE = ['m_dia', 'f_dia', 'f_gsm', 'color']; // one value each; SL may have several
@@ -25,7 +27,7 @@ export default function YarnReceived({ user }) {
   return (
     <section>
       <div className="toolbar">
-        <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
         {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
       </div>
       <DataTable
@@ -43,7 +45,7 @@ export default function YarnReceived({ user }) {
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
-            {user.is_admin && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
+            {canDo(user, 'yarn_received', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>
         )}
@@ -61,7 +63,7 @@ function ListInput({ label, values, onChange }) {
     <div className="attr">
       <span className="attr-label">{label}</span>
       {items.map((v, i) => (
-        <input key={i} value={v} aria-label={`${label} ${i + 1}`} onChange={(e) => onChange(items.map((x, k) => (k === i ? e.target.value : x)))} />
+        <Inp key={i} value={v} aria-label={`${label} ${i + 1}`} onChange={(e) => onChange(items.map((x, k) => (k === i ? e.target.value : x)))} />
       ))}
       <button type="button" className="link" onClick={() => onChange([...items, ''])} aria-label={`${label} +`}>+</button>
     </div>
@@ -140,8 +142,8 @@ function JobForm({ id, user, onClose, onSaved }) {
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
-                  {['count', 'brand', 'lot', 'bag_ctn'].map((k) => <td key={k}><input value={l[k]} onChange={setLine(i, k)} aria-label={`${k} ${i + 1}`} /></td>)}
-                  <td><input type="number" min="0" step="0.001" value={l.qty} onChange={setLine(i, 'qty')} aria-label={`qty ${i + 1}`} className="num" /></td>
+                  {['count', 'brand', 'lot', 'bag_ctn'].map((k) => <td key={k}><Inp value={l[k]} onChange={setLine(i, k)} aria-label={`${k} ${i + 1}`} /></td>)}
+                  <td><Inp type="number" min="0" step="0.001" value={l.qty} onChange={setLine(i, 'qty')} aria-label={`qty ${i + 1}`} className="num" /></td>
                   <td className="x">{lines.length > 1 && <button type="button" className="link danger" onClick={() => setLines(lines.filter((_, x) => x !== i))} aria-label={`remove ${i + 1}`}>×</button>}</td>
                 </tr>
               ))}

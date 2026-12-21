@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Modal from '../components/Modal.jsx';
+import { Inp, Sel } from '../components/Inputs.jsx';
 
 const MODULES = ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'bill', 'stat',
   'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'monthly_report', 'party', 'doc', 'bank'];
@@ -11,7 +12,7 @@ const LABELS = {
   accounts: { modules: ['bill', 'sub_contract', 'expense', 'debit_balance', 'salary', 'stat', 'monthly_report'], money: true },
   production: { modules: ['production'], money: false },
 };
-const defaultsFor = (label) => (LABELS[label] ? LABELS[label].modules.map((module) => ({ module, can_view: true, can_create: true, can_see_money: LABELS[label].money })) : []);
+const defaultsFor = (label) => (LABELS[label] ? LABELS[label].modules.map((module) => ({ module, can_view: true, can_create: true, can_edit: false, can_print: true, can_see_money: LABELS[label].money })) : []);
 
 export default function Users() {
   const { t } = useI18n();
@@ -45,8 +46,6 @@ function UserDialog({ id, onClose, onSaved }) {
   const { t } = useI18n();
   const [form, setForm] = useState({ username: '', password: '', full_name: '', email: '', language: 'bn', label: '', active: true, is_authorizer: false });
   const [perms, setPerms] = useState([]);
-  const [roles, setRoles] = useState([]);
-  useEffect(() => { api('GET', '/api/roles').then(setRoles).catch(() => {}); }, []);
   const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -64,7 +63,7 @@ function UserDialog({ id, onClose, onSaved }) {
 
   const permFor = (m) => perms.find((p) => p.module === m);
   function toggle(m, key) {
-    const p = permFor(m) || { module: m, can_view: false, can_create: false, can_see_money: false };
+    const p = permFor(m) || { module: m, can_view: false, can_create: false, can_edit: false, can_print: false, can_see_money: false };
     const next = { ...p, [key]: !p[key] };
     setPerms([...perms.filter((x) => x.module !== m), next]);
   }
@@ -76,9 +75,9 @@ function UserDialog({ id, onClose, onSaved }) {
       let userId = id;
       if (id) {
         await api('PUT', `/api/users/${id}`, { full_name: form.full_name, email: form.email, language: form.language, label: form.label, active: form.active, is_authorizer: form.is_authorizer });
-        if (!isAdmin) await api('PUT', `/api/users/${id}/permissions`, { permissions: perms.filter((p) => p.can_view || p.can_create || p.can_see_money) });
+        if (!isAdmin) await api('PUT', `/api/users/${id}/permissions`, { permissions: perms.filter((p) => p.can_view || p.can_create || p.can_edit || p.can_print || p.can_see_money) });
       } else {
-        const body = { ...form, label: form.label || null, permissions: perms.length ? perms.filter((p) => p.can_view || p.can_create || p.can_see_money) : undefined };
+        const body = { ...form, label: form.label || null, permissions: perms.length ? perms.filter((p) => p.can_view || p.can_create || p.can_edit || p.can_print || p.can_see_money) : undefined };
         delete body.active;
         userId = (await api('POST', '/api/users', body)).id;
       }
@@ -97,47 +96,39 @@ function UserDialog({ id, onClose, onSaved }) {
   return (
     <Modal title={id ? t('edit') : t('add')} onClose={onClose} wide>
         <form onSubmit={save}>
-          <label>{t('username')}<input value={form.username} onChange={set('username')} disabled={!!id} required /></label>
-          {!id && <label>{t('password')}<input type="password" value={form.password} onChange={set('password')} minLength={8} required /></label>}
-          <label>{t('fullName')}<input value={form.full_name} onChange={set('full_name')} required /></label>
-          <label>{t('email')}<input type="email" value={form.email} onChange={set('email')} /></label>
+          <label>{t('username')}<Inp value={form.username} onChange={set('username')} disabled={!!id} required /></label>
+          {!id && <label>{t('password')}<Inp type="password" value={form.password} onChange={set('password')} minLength={8} required /></label>}
+          <label>{t('fullName')}<Inp value={form.full_name} onChange={set('full_name')} required /></label>
+          <label>{t('email')}<Inp type="email" value={form.email} onChange={set('email')} /></label>
           <label>{t('lang')}
-            <select value={form.language} onChange={set('language')}><option value="bn">বাংলা</option><option value="en">English</option></select>
+            <Sel value={form.language} onChange={set('language')}><option value="bn">বাংলা</option><option value="en">English</option></Sel>
           </label>
-          <label className="inline"><input type="checkbox" checked={!!form.is_authorizer} onChange={(e) => setForm({ ...form, is_authorizer: e.target.checked })} /> {t('authorizer')}</label>
+          <label className="inline"><Inp type="checkbox" checked={!!form.is_authorizer} onChange={(e) => setForm({ ...form, is_authorizer: e.target.checked })} /> {t('authorizer')}</label>
           {!isAdmin && (
             <>
               <label>{t('label')}
-                <select value={form.label} onChange={set('label')}>
+                <Sel value={form.label} onChange={set('label')}>
                   <option value="">{t('none')}</option>
                   {Object.keys(LABELS).map((l) => <option key={l} value={l}>{t(l)}</option>)}
-                </select>
+                </Sel>
               </label>
               <button type="button" className="link" onClick={() => setPerms(defaultsFor(form.label))}>{t('applyLabel')}</button>
-              {roles.length > 0 && (
-                <label>{t('rlApply')}
-                  <select value="" onChange={(e) => { const r = roles.find((x) => String(x.id) === e.target.value); if (r) setPerms(r.permissions.map((p) => ({ ...p }))); }}>
-                    <option value="">{t('none')}</option>
-                    {roles.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-                  </select>
-                </label>
-              )}
               <h3>{t('permissions')}</h3>
               <table className="perm">
-                <thead><tr><th></th><th>{t('canView')}</th><th>{t('canCreate')}</th><th>{t('canMoney')}</th></tr></thead>
+                <thead><tr><th></th><th>{t('canView')}</th><th>{t('canCreate')}</th><th>{t('canEdit')}</th><th>{t('canPrint')}</th><th>{t('canMoney')}</th></tr></thead>
                 <tbody>
                   {MODULES.map((m) => (
                     <tr key={m}>
                       <td>{t(`nav.${m}`)}</td>
-                      {['can_view', 'can_create', 'can_see_money'].map((k) => (
-                        <td key={k}><input type="checkbox" checked={!!permFor(m)?.[k]} onChange={() => toggle(m, k)} aria-label={`${t(`nav.${m}`)} ${k}`} /></td>
+                      {['can_view', 'can_create', 'can_edit', 'can_print', 'can_see_money'].map((k) => (
+                        <td key={k}><Inp type="checkbox" checked={!!permFor(m)?.[k]} onChange={() => toggle(m, k)} aria-label={`${t(`nav.${m}`)} ${k}`} /></td>
                       ))}
                     </tr>
                   ))}
                 </tbody>
               </table>
               {id && (
-                <label className="inline"><input type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> {t('active')}</label>
+                <label className="inline"><Inp type="checkbox" checked={form.active} onChange={(e) => setForm({ ...form, active: e.target.checked })} /> {t('active')}</label>
               )}
             </>
           )}
@@ -148,7 +139,7 @@ function UserDialog({ id, onClose, onSaved }) {
         </form>
         {id && (
           <div style={{ marginTop: 14 }}>
-            <label>{t('tempPassword')}<input type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></label>
+            <label>{t('tempPassword')}<Inp type="password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} /></label>
             <button type="button" onClick={changePassword} disabled={newPassword.length < 8}>{t('setPassword')}</button>
           </div>
         )}

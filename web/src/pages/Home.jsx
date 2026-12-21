@@ -1,9 +1,11 @@
+import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Icon from '../components/Icon.jsx';
 import Pie from '../components/Pie.jsx';
+import { useGet } from '../hooks.js';
 
 // Metrics in the order the client listed them. unit: kg, taka or none. Stock is always "now".
 const CARDS = [
@@ -26,13 +28,12 @@ const PIES = [['year', 'hmYearly'], ['month', 'hmMonthly'], ['total', 'hmTotal']
 export default function Home({ user }) {
   const { t, lang } = useI18n();
   const [period, setPeriod] = useState('month');
-  const [d, setD] = useState(null);
-  const [pies, setPies] = useState(null);
-  const [err, setErr] = useState('');
   const num = (n, max = 2) => Number(n).toLocaleString(lang === 'bn' ? 'bn-BD' : 'en-US', { maximumFractionDigits: max });
-  useEffect(() => { api('GET', `/api/dashboard?period=${period}`).then(setD).catch((e) => setErr(e.message)); }, [period]);
-  useEffect(() => { Promise.all(PIES.map(([p]) => api('GET', `/api/dashboard?period=${p}`))).then((r) => setPies(Object.fromEntries(PIES.map(([p], i) => [p, r[i]])))).catch(() => {}); }, []);
-  if (err) return <p className="error">{err}</p>;
+  const [d] = useGet(`/api/dashboard?period=${period}`);
+  const [dMonth] = useGet('/api/dashboard?period=month');
+  const [dYear] = useGet('/api/dashboard?period=year');
+  const [dTotal] = useGet('/api/dashboard?period=total');
+  const pies = dMonth && dYear && dTotal ? { month: dMonth, year: dYear, total: dTotal } : null;
   if (!d) return null;
   const cards = CARDS.filter(([k]) => d[k] !== undefined);
   const slices = (data, keys) => keys.filter((k) => data[k] !== undefined).map((k) => ({ key: k, label: t(LABEL[k]), value: data[k] }));
@@ -56,6 +57,26 @@ export default function Home({ user }) {
               <span className="kpi-ic" style={{ background: TILE[k]?.[1], color: TILE[k]?.[2] }}><Icon name={TILE[k]?.[0] || 'stat'} size={26} /></span>
             </Link>
           ))}
+        </div>
+      )}
+      {d.knitting_balance && (
+        <div className="card mt-4">
+          <h4>{t('hmKnitBal')}</h4>
+          {d.knitting_balance.length === 0 ? <p className="muted">{t('hmNone')}</p> : (
+            <table className="data">
+              <thead><tr><th>{t('hmMDia')}</th><th>{t('hmMachines')}</th><th className="num">{t('hmKnBal')} (kg)</th><th className="num">{t('hmAvg')}</th><th>{t('hmFinish')}</th></tr></thead>
+              <tbody>
+                {d.knitting_balance.map((r) => (
+                  <tr key={r.m_dia}>
+                    <td>{r.m_dia}</td><td>{r.machines.length ? r.machines.join(', ') : '-'}</td><td className="num">{num(r.balance, 3)}</td>
+                    <td className="num">{r.avg_daily ? num(r.avg_daily, 3) : '-'}</td>
+                    <td>{r.finish_date ? dayjs(r.finish_date).format('DD MMM YYYY') : '-'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <p className="muted text-sm">{t('hmKnNote')}</p>
         </div>
       )}
       {pies && (

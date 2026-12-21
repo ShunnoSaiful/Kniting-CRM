@@ -128,8 +128,8 @@ async function deleteFile(actor, id, reason) {
 // ---- LC documents (the user's PDF and the five facts the generated pages need).
 async function listLc(partyId) {
   const { rows } = await pool.query(
-    `SELECT l.id, l.description, l.file_name, l.m_dia, l.f_dia, l.fabric_type, l.buyer, l.order_no, to_char(l.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') AS created_at, u.full_name AS created_by_name
-       FROM lc_doc l LEFT JOIN app_user u ON u.id = l.created_by WHERE l.party_id = $1 AND l.deleted_at IS NULL ORDER BY l.created_at DESC, l.id DESC`, [partyId]);
+    `SELECT l.id, l.party_id, p.name_en AS party_name, l.description, l.file_name, l.m_dia, l.f_dia, l.fabric_type, l.buyer, l.order_no, to_char(l.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') AS created_at, u.full_name AS created_by_name
+       FROM lc_doc l JOIN party p ON p.id = l.party_id LEFT JOIN app_user u ON u.id = l.created_by WHERE ($1::bigint IS NULL OR l.party_id = $1) AND l.deleted_at IS NULL ORDER BY l.created_at DESC, l.id DESC`, [partyId || null]);
   return rows;
 }
 async function addLc(actor, partyId, input) {
@@ -201,8 +201,8 @@ function piData(input) {
 }
 async function listPi(partyId) {
   const { rows } = await pool.query(
-    `SELECT p.id, p.pi_no, to_char(p.doc_date, 'YYYY-MM-DD') AS doc_date, p.data->>'description' AS description, p.data->>'amount' AS amount, to_char(p.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') AS created_at, u.full_name AS created_by_name
-       FROM proforma_invoice p LEFT JOIN app_user u ON u.id = p.created_by WHERE p.party_id = $1 AND p.deleted_at IS NULL ORDER BY p.id DESC`, [partyId]);
+    `SELECT p.id, p.party_id, pa.name_en AS party_name, p.pi_no, to_char(p.doc_date, 'YYYY-MM-DD') AS doc_date, p.data->>'description' AS description, p.data->>'amount' AS amount, to_char(p.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') AS created_at, u.full_name AS created_by_name
+       FROM proforma_invoice p JOIN party pa ON pa.id = p.party_id LEFT JOIN app_user u ON u.id = p.created_by WHERE ($1::bigint IS NULL OR p.party_id = $1) AND p.deleted_at IS NULL ORDER BY p.id DESC`, [partyId || null]);
   return rows;
 }
 async function getPi(id) {

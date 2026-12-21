@@ -1,4 +1,4 @@
--- Bank accounts with deposit/withdraw entries, and Roles (named permission sets an Admin can apply to users).
+-- Bank accounts with deposit/withdraw entries.
 CREATE TABLE bank_account (
   id          bigserial PRIMARY KEY,
   holder_name text NOT NULL,
@@ -30,16 +30,3 @@ CREATE TABLE bank_txn (
   deleted_by  bigint REFERENCES app_user (id)
 );
 CREATE INDEX bank_txn_account_idx ON bank_txn (account_id, txn_date, id);
-
-CREATE TABLE app_role (
-  id          bigserial PRIMARY KEY,
-  name        text NOT NULL,
-  permissions jsonb NOT NULL DEFAULT '[]',
-  created_at  timestamptz NOT NULL DEFAULT now(),
-  created_by  bigint REFERENCES app_user (id),
-  updated_at  timestamptz NOT NULL DEFAULT now(),
-  updated_by  bigint REFERENCES app_user (id),
-  deleted_at  timestamptz,
-  deleted_by  bigint REFERENCES app_user (id)
-);
-CREATE UNIQUE INDEX app_role_name_key ON app_role (lower(name)) WHERE deleted_at IS NULL;

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { Inp } from './Inputs.jsx';
+import { useQuery } from '@tanstack/react-query';
+import { useDebouncedValue } from '@mantine/hooks';
 
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
 
@@ -9,17 +12,14 @@ export default function JobPicker({ partyId, value, onChange, label, showStock =
   const enabled = !!partyId || anyParty;
   const { t } = useI18n();
   const [q, setQ] = useState(value?.job_id || '');
-  const [options, setOptions] = useState([]);
   const [open, setOpen] = useState(false);
   useEffect(() => { if (value?.job_id) setQ(value.job_id); }, [value?.job_id]); // a saved line fills in after the form opens
-  useEffect(() => {
-    if (!open || !enabled) return undefined;
-    const h = setTimeout(() => api('GET', `/api/job-options?${partyId ? `party_id=${partyId}&` : ''}q=${encodeURIComponent(q)}`).then(setOptions).catch(() => setOptions([])), 150);
-    return () => clearTimeout(h);
-  }, [q, open, partyId, enabled]);
+  const [dq] = useDebouncedValue(q, 150);
+  const { data: options0 } = useQuery({ queryKey: ['job-options', partyId, dq], queryFn: () => api('GET', `/api/job-options?${partyId ? `party_id=${partyId}&` : ''}q=${encodeURIComponent(dq)}`), enabled: open && enabled });
+  const options = options0 ?? [];
   return (
     <div className="job-picker">
-      <input value={q} aria-label={label} placeholder={enabled ? 'A001' : t('pickPartyFirst')} disabled={!enabled} autoComplete="off"
+      <Inp value={q} aria-label={label} placeholder={enabled ? 'A001' : t('pickPartyFirst')} disabled={!enabled} autoComplete="off"
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 120)}
         onChange={(e) => { setQ(e.target.value); setOpen(true); if (value) onChange(null); }} />
       {open && enabled && (

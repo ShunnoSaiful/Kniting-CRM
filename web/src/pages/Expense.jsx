@@ -6,6 +6,10 @@ import Modal from '../components/Modal.jsx';
 import Field from '../components/Field.jsx';
 import { VoucherSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
+import { Inp, Sel } from '../components/Inputs.jsx';
+import { useGet } from '../hooks.js';
+import { ExpenseSchema, check } from '../schemas.js';
+import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const ddmmyy = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}`; };
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
@@ -30,12 +34,10 @@ function CashBook({ user }) {
   const { t, lang, money } = useI18n();
   const co = useCompany();
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [data, setData] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [voucher, setVoucher] = useState(null);
   const [q, setQ] = useState('');
-  const load = useCallback(() => api('GET', `/api/expense?month=${month}`).then(setData), [month]);
-  useEffect(() => { load(); }, [load]);
+  const [data, load] = useGet(`/api/expense?month=${month}`);
   const canCreate = can(user, 'expense', 'can_create');
   const shown = data ? data.rows.filter((r) => !q || [r.description, r.received_by, r.category_en, r.category_bn, r.voucher_no].some((v) => v && String(v).toLowerCase().includes(q.toLowerCase()))) : [];
   const done = () => { setDialog(null); load(); };
@@ -53,11 +55,11 @@ function CashBook({ user }) {
     <>
       <div className="toolbar">
         {canCreate && <button className="secondary" onClick={() => setDialog({ type: 'entry', kind: 'cash_received' })}>{t('exAddCash')}</button>}
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
-        <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 220 }} />
+        <Inp type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
+        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 220 }} />
         <span style={{ flex: 1 }} />
         {user.is_admin && <button className="secondary" onClick={() => setDialog({ type: 'cats' })}>{t('exCategories')}</button>}
-        <button className="secondary" onClick={() => window.print()}>{t('print')}</button>
+        <PrintGate><button className="secondary" onClick={() => window.print()}>{t('print')}</button></PrintGate>
         {canCreate && <button onClick={() => setDialog({ type: 'entry', kind: 'expense' })}>{t('exAddExpense')}</button>}
       </div>
       <table>
@@ -76,8 +78,8 @@ function CashBook({ user }) {
               <td className="num">{r.kind === 'expense' ? money(r.amount) : ''}</td><td className="num">{money(r.total_cost)}</td><td className="num">{r.kind === 'cash_received' ? money(r.amount) : ''}</td><td className="num"><strong>{money(r.balance)}</strong></td>
               <td className="actions">
                 <button className="link" onClick={() => setDialog({ type: 'view', row: r })}>{t('view')}</button>
-                {r.voucher_no && <button className="link" onClick={() => printVoucher(r)}>{t('print')}</button>}
-                {user.is_admin && <button className="link" onClick={() => setDialog({ type: 'entry', kind: r.kind, row: r })}>{t('edit')}</button>}
+                {r.voucher_no && <PrintGate><button className="link" onClick={() => printVoucher(r)}>{t('print')}</button></PrintGate>}
+                {canDo(user, 'expense', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'entry', kind: r.kind, row: r })}>{t('edit')}</button>}
                 {user.is_admin && <button className="link danger" onClick={() => remove(r)}>{t('delete')}</button>}
               </td>
             </tr>
@@ -102,6 +104,8 @@ function EntryForm({ kind, row, onClose, onSaved }) {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function submit(e) {
     e.preventDefault();
+    const bad = check(ExpenseSchema, f, t);
+    if (bad) return setError(bad);
     try {
       if (row) await api('PUT', `/api/expense/${row.id}`, f); else await api('POST', '/api/expense', { ...f, kind });
       onSaved();
@@ -109,17 +113,17 @@ function EntryForm({ kind, row, onClose, onSaved }) {
   }
   return (
     <Modal title={kind === 'expense' ? t('exAddExpense') : t('exAddCash')} onClose={onClose} wide>
-      <form onSubmit={submit}>
+      <form noValidate onSubmit={submit}>
         <div className="grid4">
           <Field label={t('date')} type="date" value={f.entry_date} onChange={set('entry_date')} required />
           {kind === 'expense' && (
             <label style={{ gridColumn: 'span 2' }}>{t('exCategory')}
-              <select value={f.category_id} onChange={set('category_id')} required><option value="" />{cats.map((c) => <option key={c.id} value={c.id}>{(lang === 'bn' && c.name_bn) || c.name_en}</option>)}</select>
+              <Sel value={f.category_id} onChange={set('category_id')} required><option value="" />{cats.map((c) => <option key={c.id} value={c.id}>{(lang === 'bn' && c.name_bn) || c.name_en}</option>)}</Sel>
             </label>
           )}
           <Field label={t('exAmount')} type="number" min="0.01" step="0.01" value={f.amount} onChange={set('amount')} required />
-          <label style={{ gridColumn: kind === 'expense' ? 'span 2' : 'span 3' }}>{t('exDesc')}<input value={f.description} onChange={set('description')} /></label>
-          {kind === 'expense' && <label style={{ gridColumn: 'span 2' }}>{t('exRecvBy')}<input value={f.received_by} onChange={set('received_by')} /></label>}
+          <label style={{ gridColumn: kind === 'expense' ? 'span 2' : 'span 3' }}>{t('exDesc')}<Inp value={f.description} onChange={set('description')} /></label>
+          {kind === 'expense' && <label style={{ gridColumn: 'span 2' }}>{t('exRecvBy')}<Inp value={f.received_by} onChange={set('received_by')} /></label>}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>
@@ -143,8 +147,8 @@ function Categories({ onClose }) {
   return (
     <Modal title={t('exCategories')} onClose={onClose} wide>
       <form onSubmit={add} className="grid4">
-        <label style={{ gridColumn: 'span 2' }}>{t('exNameEn')}<input value={en} onChange={(e) => setEn(e.target.value)} required /></label>
-        <label style={{ gridColumn: 'span 1' }}>{t('exNameBn')}<input value={bn} onChange={(e) => setBn(e.target.value)} /></label>
+        <label style={{ gridColumn: 'span 2' }}>{t('exNameEn')}<Inp value={en} onChange={(e) => setEn(e.target.value)} required /></label>
+        <label style={{ gridColumn: 'span 1' }}>{t('exNameBn')}<Inp value={bn} onChange={(e) => setBn(e.target.value)} /></label>
         <button type="submit" style={{ alignSelf: 'end' }}>{t('add')}</button>
       </form>
       {error && <p className="error" role="alert">{error}</p>}
@@ -153,7 +157,7 @@ function Categories({ onClose }) {
         <tbody>
           {list.map((c) => (
             <tr key={c.id}><td>{c.name_en}</td><td>{c.name_bn}</td>
-              <td><input type="checkbox" checked={c.active} onChange={async (e) => { await api('PUT', `/api/expense/categories/${c.id}`, { active: e.target.checked }); load(); }} aria-label={t('active')} /></td></tr>
+              <td><Inp type="checkbox" checked={c.active} onChange={async (e) => { await api('PUT', `/api/expense/categories/${c.id}`, { active: e.target.checked }); load(); }} aria-label={t('active')} /></td></tr>
           ))}
         </tbody>
       </table>
@@ -164,10 +168,8 @@ function Categories({ onClose }) {
 function DebitBalance({ user }) {
   const { t, money } = useI18n();
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [data, setData] = useState(null);
   const [adding, setAdding] = useState(false);
-  const load = useCallback(() => api('GET', `/api/debit-balance?month=${month}`).then(setData), [month]);
-  useEffect(() => { load(); }, [load]);
+  const [data, load] = useGet(`/api/debit-balance?month=${month}`);
   const canCreate = can(user, 'debit_balance', 'can_create');
   async function clear(r) { await api('POST', `/api/debit-balance/${r.id}/clear`, {}); load(); }
   async function remove(r) {
@@ -178,7 +180,7 @@ function DebitBalance({ user }) {
   return (
     <>
       <div className="toolbar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
+        <Inp type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
         <span style={{ flex: 1 }} />
         {canCreate && <button onClick={() => setAdding(true)}>{t('exAddRow')}</button>}
       </div>
@@ -213,12 +215,12 @@ function DebitForm({ month, onClose, onSaved }) {
   }
   return (
     <Modal title={t('exAddRow')} onClose={onClose} wide>
-      <form onSubmit={submit}>
+      <form noValidate onSubmit={submit}>
         <div className="grid4">
           <Field label={t('exSince')} type="month" value={f.period} onChange={set('period')} required />
-          <label style={{ gridColumn: 'span 2' }}>{t('exName')}<input value={f.name} onChange={set('name')} required /></label>
+          <label style={{ gridColumn: 'span 2' }}>{t('exName')}<Inp value={f.name} onChange={set('name')} required /></label>
           <Field label={t('exAmount')} type="number" min="0.01" step="0.01" value={f.amount} onChange={set('amount')} required />
-          <label style={{ gridColumn: 'span 4' }}>{t('exNote')}<input value={f.note} onChange={set('note')} /></label>
+          <label style={{ gridColumn: 'span 4' }}>{t('exNote')}<Inp value={f.note} onChange={set('note')} /></label>
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>

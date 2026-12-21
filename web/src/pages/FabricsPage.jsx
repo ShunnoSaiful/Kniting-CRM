@@ -11,6 +11,8 @@ import JobPicker from '../components/JobPicker.jsx';
 import JobInfo from '../components/JobInfo.jsx';
 import { ChallanSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
+import { Inp, Sel } from '../components/Inputs.jsx';
+import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
@@ -38,7 +40,7 @@ export default function FabricsPage({ kind, user }) {
   return (
     <section>
       <div className="toolbar">
-        <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
         {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
       </div>
       {rowError && <p role="alert" className="error">{rowError}</p>}
@@ -61,8 +63,8 @@ export default function FabricsPage({ kind, user }) {
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
             {outgoing && r.bill_type === 'pending' && canBill && <button className="link" onClick={() => billNow(r.id)}>{t('billNow')}</button>}
-            {outgoing && <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button>}
-            {user.is_admin && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
+            {outgoing && <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>}
+            {canDo(user, kind, 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>
         )}
@@ -148,7 +150,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
             <tbody>
               {pending.rows.map((r) => (
                 <tr key={r.id}>
-                  <td><input type="checkbox" aria-label={r.challan_no} checked={pending.picked.has(r.id)}
+                  <td><Inp type="checkbox" aria-label={r.challan_no} checked={pending.picked.has(r.id)}
                     onChange={(e) => { const s = new Set(pending.picked); if (e.target.checked) s.add(r.id); else s.delete(r.id); setPending({ ...pending, picked: s }); }} /></td>
                   <td>{r.challan_no}</td><td>{r.doc_date}</td><td>{r.buyer}</td><td>{r.order_no}</td><td>{r.fabric_type}</td><td className="num">{kg(r.qty)}</td>
                 </tr>
@@ -163,7 +165,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
       )}
       <form onSubmit={(e) => { e.preventDefault(); save(false); }} className="job-form">
         <div className="grid4">
-          {!incoming && <label>{t('challanNo')}<input value={challanNo} title={id ? '' : t('autoNo')} readOnly tabIndex={-1} className="readonly" /></label>}
+          {!incoming && <label>{t('challanNo')}<Inp value={challanNo} title={id ? '' : t('autoNo')} readOnly tabIndex={-1} className="readonly" /></label>}
           <Field label={t('date')} type="date" value={form.doc_date} onChange={set('doc_date')} required />
           <PartyPicker label={t('party')} value={form.party_id} valueLabel={form.party_label}
             onChange={(pid, label) => { setForm({ ...form, party_id: pid, party_label: label }); if (pid !== form.party_id) setLines([BLANK()]); }} />
@@ -171,9 +173,9 @@ function Form({ kind, api_, id, onClose, onSaved }) {
             ? <Field label={t('senderChallan')} value={form.external_challan_no} onChange={set('external_challan_no')} />
             : <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />}
           <label>{t('billType')}
-            <select value={form.bill_type} onChange={set('bill_type')}>
+            <Sel value={form.bill_type} onChange={set('bill_type')}>
               {Object.entries(BILL_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-            </select>
+            </Sel>
           </label>
           {incoming && <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />}
           <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
@@ -189,8 +191,8 @@ function Form({ kind, api_, id, onClose, onSaved }) {
                 <tr key={i}>
                   <td><JobPicker partyId={form.party_id} value={l.job} label={`job ${i + 1}`} showStock={false} onChange={(job) => { setLine(i, { job }); if (job) askPending(); }} /></td>
                   <td className="job-info"><JobInfo job={l.job} /></td>
-                  <td><input value={l.roll} onChange={(e) => setLine(i, { roll: e.target.value })} aria-label={`roll ${i + 1}`} /></td>
-                  <td><input type="number" min="0" step="0.001" className="num" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
+                  <td><Inp value={l.roll} onChange={(e) => setLine(i, { roll: e.target.value })} aria-label={`roll ${i + 1}`} /></td>
+                  <td><Inp type="number" min="0" step="0.001" className="num" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
                   <td className="x">{lines.length > 1 && <button type="button" className="link danger" onClick={() => setLines(lines.filter((_, x) => x !== i))} aria-label={`remove ${i + 1}`}>×</button>}</td>
                 </tr>
               ))}
@@ -249,7 +251,7 @@ function View({ kind, api_, id, user, onClose }) {
   const showRate = c.lines.length > 0 && 'rate' in c.lines[0];
   const fail = (err) => setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError'));
 
-  async function approve() { setError(''); try { await api('POST', `${api_}/${id}/approve`); await reload(); } catch (e) { fail(e); } }
+  async function approve(mode) { setError(''); try { await api('POST', `${api_}/${id}/approve`, { mode }); await reload(); } catch (e) { fail(e); } }
   async function print() {
     setError('');
     try { await api('GET', `${api_}/${id}/print`); setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => setPrinting(false), { once: true }); printNow(); }, 150); }
@@ -285,14 +287,14 @@ function View({ kind, api_, id, user, onClose }) {
       {error && <p className="error" role="alert">{error}</p>}
       {outgoing && (
         <div className="form-actions">
-          {!approved && user.is_authorizer && <button type="button" onClick={approve}>{t('approve')}</button>}
-          <button type="button" className="secondary" disabled={!approved} onClick={print} title={approved ? '' : t('awaitingApproval')}>{t('print')}</button>
+          {!approved && user.is_authorizer && <><button type="button" onClick={() => approve('online')}>{t('approveOnline')}</button><button type="button" className="secondary" onClick={() => approve('offline')}>{t('approveOffline')}</button></>}
+          <PrintGate><button type="button" className="secondary" disabled={!approved} onClick={print} title={approved ? '' : t('awaitingApproval')}>{t('print')}</button></PrintGate>
         </div>
       )}
       <h3>{t('history')}</h3>
       <ul>{data.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} — {h.action} — {h.by}</li>)}</ul>
       {printing && createPortal(
-        <div className="printable print-only"><ChallanSheet co={co} d={sheet} kind="fabrics_delivery" approval={{ userId: c.approved_by, name: c.approved_by_name }} /></div>, document.body)}
+        <div className="printable print-only"><ChallanSheet co={co} d={sheet} kind="fabrics_delivery" approval={{ userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode }} /></div>, document.body)}
     </Modal>
   );
 }

@@ -3,14 +3,14 @@ import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import SignatureImage from './SignatureImage.jsx';
 import { amountInWords } from '../lib/words.js';
+import { useGet } from '../hooks.js';
 
 // Print layouts that follow the client's own Delivery Challan + Gate Pass, Bill and Debit Voucher.
 // Each fills one A4 page. Numbers print as English digits; amounts use Bangladeshi grouping.
 
 export function useCompany() {
-  const [co, setCo] = useState({});
-  useEffect(() => { api('GET', '/api/company').then(setCo).catch(() => {}); }, []);
-  return co;
+  const [co] = useGet('/api/company');
+  return co ?? {};
 }
 
 export function Head({ co, children, centreAddress = true, bank = false }) {
@@ -44,7 +44,7 @@ const Sign = ({ labels }) => (
     const ap = typeof l === 'string' ? null : l.approval;
     return (
       <div key={text}>
-        {ap && <div className="doc-approval"><SignatureImage userId={ap.userId} className="doc-sig-img" /><div>{ap.name}</div></div>}
+        {ap && <div className="doc-approval">{ap.mode !== 'offline' && <SignatureImage userId={ap.userId} className="doc-sig-img" />}{ap.mode !== 'offline' && <div>{ap.name}</div>}</div>}
         <span />{text}
       </div>
     );

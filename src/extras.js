@@ -1,4 +1,4 @@
-// Bank accounts (with deposits and withdrawals), Roles, and the Credit Voucher list (money received from parties).
+// Bank accounts (with deposits and withdrawals) and the Credit Voucher list (money received from parties).
 const { pool, tx } = require('./db');
 const { writeAudit, diff } = require('./audit');
 const { nextSerial } = require('./numbering');
@@ -117,47 +117,6 @@ async function deleteTxn(actor, id, reason = null) {
   });
 }
 
-// ---- Roles ----
-const { MODULES } = require('./auth');
-function cleanPerms(list) {
-  if (!Array.isArray(list)) throw httpError(400, 'permissions must be a list');
-  return list.filter((p) => p && (p.can_view || p.can_create || p.can_see_money)).map((p) => {
-    if (!MODULES.includes(p.module)) throw httpError(400, `unknown module ${p.module}`);
-    return { module: p.module, can_view: !!p.can_view, can_create: !!p.can_create, can_see_money: !!p.can_see_money };
-  });
-}
-async function listRoles() {
-  const { rows } = await pool.query('SELECT id, name, permissions FROM app_role WHERE deleted_at IS NULL ORDER BY lower(name)');
-  return rows;
-}
-async function saveRole(actor, id, input) {
-  const name = text(input.name);
-  if (!name) throw httpError(400, 'name is required');
-  const permissions = cleanPerms(input.permissions || []);
-  try {
-    return await tx(async (c) => {
-      if (id) {
-        const { rows: [before] } = await c.query('SELECT * FROM app_role WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
-        if (!before) throw httpError(404, 'role not found');
-        await c.query('UPDATE app_role SET name=$1, permissions=$2, updated_at=now(), updated_by=$3 WHERE id=$4', [name, JSON.stringify(permissions), actor.id, id]);
-        await writeAudit(c, { userId: actor.id, table: 'app_role', rowId: id, action: 'update', oldValues: { name: before.name, permissions: before.permissions }, newValues: { name, permissions } });
-        return id;
-      }
-      const { rows: [r] } = await c.query('INSERT INTO app_role (name, permissions, created_by, updated_by) VALUES ($1,$2,$3,$3) RETURNING id', [name, JSON.stringify(permissions), actor.id]);
-      await writeAudit(c, { userId: actor.id, table: 'app_role', rowId: r.id, action: 'create', newValues: { name, permissions } });
-      return r.id;
-    });
-  } catch (e) { throw e.code === '23505' ? httpError(409, 'a role with this name already exists') : e; }
-}
-async function deleteRole(actor, id, reason = null) {
-  return tx(async (c) => {
-    const { rows: [r] } = await c.query('SELECT id FROM app_role WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
-    if (!r) throw httpError(404, 'role not found');
-    await c.query('UPDATE app_role SET deleted_at = now(), deleted_by = $1 WHERE id = $2', [actor.id, id]);
-    await writeAudit(c, { userId: actor.id, table: 'app_role', rowId: id, action: 'delete', reason });
-  });
-}
-
 // ---- Credit Voucher: money received from a party (the "received" side of Payment) ----
 async function listCredits() {
   const { rows } = await pool.query(`
@@ -182,4 +141,4 @@ async function addCredit(actor, input) {
   });
 }
 
-module.exports = { listBanks, addBank, updateBank, deleteBank, listTxns, addTxn, updateTxn, deleteTxn, listRoles, saveRole, deleteRole, listCredits, addCredit };
+module.exports = { listBanks, addBank, updateBank, deleteBank, listTxns, addTxn, updateTxn, deleteTxn, listCredits, addCredit };

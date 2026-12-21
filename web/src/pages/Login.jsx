@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, setToken } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { Inp } from '../components/Inputs.jsx';
+import { LoginSchema, check } from '../schemas.js';
 
 export default function Login({ onSignedIn }) {
   const { t, lang, setLang } = useI18n();
@@ -12,6 +14,8 @@ export default function Login({ onSignedIn }) {
   async function submit(e) {
     e.preventDefault();
     setError('');
+    const bad = check(LoginSchema, { username, password }, t);
+    if (bad) return setError(bad);
     try {
       const { token } = await api('POST', '/api/login', { username, password });
       setToken(token);
@@ -23,10 +27,10 @@ export default function Login({ onSignedIn }) {
 
   return (
     <div className="login">
-      <form onSubmit={submit} className="card">
+      <form noValidate onSubmit={submit} className="card">
         <h1>{t('appName')}</h1>
-        <label>{t('username')}<input value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" /></label>
-        <label>{t('password')}<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
+        <label>{t('username')}<Inp value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" /></label>
+        <label>{t('password')}<Inp type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <button type="submit">{t('signIn')}</button>
         <Link to="/forgot" className="link" style={{ display: 'block', margin: '8px 0' }}>{t('forgot')}</Link>

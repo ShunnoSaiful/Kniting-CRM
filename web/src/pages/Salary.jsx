@@ -6,6 +6,7 @@ import Modal from '../components/Modal.jsx';
 import Field from '../components/Field.jsx';
 import { SalarySheet, PaySlip, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
+import { Inp } from '../components/Inputs.jsx';
 
 const thisMonth = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka', year: 'numeric', month: '2-digit' }).format(new Date());
 const errMsg = (err, t) => (err instanceof ApiError && err.body?.error ? err.body.error : t('serverError'));
@@ -21,7 +22,7 @@ function Cell({ row, field, text, disabled, onSave, width }) {
     try { setBad(false); await onSave(row.id, field, v); } catch { setBad(true); setV(String(row[field] ?? '')); }
   }
   return (
-    <input className={`cell${bad ? ' bad' : ''}${text ? ' cell-text' : ''}`} style={{ width }} value={v} disabled={disabled} inputMode={text ? 'text' : 'decimal'}
+    <Inp className={`cell${bad ? ' bad' : ''}${text ? ' cell-text' : ''}`} style={{ width }} value={v} disabled={disabled} inputMode={text ? 'text' : 'decimal'}
       onChange={(e) => setV(e.target.value)} onBlur={commit}
       onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); if (e.key === 'Escape') { setV(String(row[field] ?? '')); e.currentTarget.blur(); } }} />
   );
@@ -56,7 +57,7 @@ export default function Salary({ user }) {
   return (
     <section>
       <div className="toolbar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
+        <Inp type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
         {data?.exists && <span className={`badge ${final ? 'ok' : ''}`}>{final ? t('shFinal') : t('shDraft')}</span>}
         <span style={{ flex: 1 }} />
         {data?.exists && !final && canEdit && <button className="secondary" onClick={() => setAdding(true)}>{t('shAdd')}</button>}

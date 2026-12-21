@@ -1,3 +1,4 @@
+import { PrintGate } from '../lib/perm.jsx';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api.js';
@@ -6,6 +7,7 @@ import Modal from '../components/Modal.jsx';
 import { BillSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
 import BillTable from '../components/BillTable.jsx';
+import { useGet } from '../hooks.js';
 
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const ddmmyy = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}`; };
@@ -14,9 +16,8 @@ const slash = (iso) => { const [y, m, d] = iso.split('-'); return `${d}/${m}/${y
 export function BillView({ id, onClose }) {
   const { t, money } = useI18n();
   const co = useCompany();
-  const [b, setB] = useState(null);
   const [printing, setPrinting] = useState(false);
-  useEffect(() => { api('GET', `/api/bills/${id}`).then(setB); }, [id]);
+  const [b] = useGet(`/api/bills/${id}`);
   if (!b) return null;
   const sheet = {
     billNo: b.bill_no, date: ddmmyy(b.doc_date), party: b.party_name_en, address: b.party_address || '', contact: b.receiver_contact ? `${b.receiver_contact}${b.received_by ? ` (${b.received_by})` : ''}` : (b.party_phone || ''), vehicle: b.vehicle_no || '',
@@ -31,7 +32,7 @@ export function BillView({ id, onClose }) {
         <tbody>{b.lines.map((l) => <tr key={l.job_code}><td>{l.job_code}</td><td>{l.buyer}</td><td>{l.order_no}</td><td>{l.fabric_type}</td><td className="num">{kg(l.qty)}</td><td className="num">{money(l.rate)}</td><td className="num">{money(l.amount)}</td></tr>)}</tbody>
         <tfoot><tr><td colSpan={6}>{t('total')}</td><td className="num"><strong>{money(b.total)}</strong></td></tr></tfoot>
       </table>
-      <div className="form-actions"><button type="button" onClick={print}>{t('print')}</button></div>
+      <div className="form-actions"><PrintGate><button type="button" onClick={print}>{t('print')}</button></PrintGate></div>
       {printing && createPortal(<div className="printable print-only"><BillSheet co={co} d={sheet} /></div>, document.body)}
     </Modal>
   );

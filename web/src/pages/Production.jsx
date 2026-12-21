@@ -5,6 +5,9 @@ import Modal from '../components/Modal.jsx';
 import Field from '../components/Field.jsx';
 import JobPicker from '../components/JobPicker.jsx';
 import JobInfo from '../components/JobInfo.jsx';
+import { Inp, Sel } from '../components/Inputs.jsx';
+import { useGet } from '../hooks.js';
+import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const kg = (n) => Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const dhakaDay = (offset = 0) => {
@@ -16,24 +19,22 @@ const join = (v) => (v || []).join(', ');
 export default function Production({ user }) {
   const { t, money } = useI18n();
   const [date, setDate] = useState(dhakaDay(-1)); // opens on the previous day; '' means See All
-  const [rep, setRep] = useState(null);
   const [dialog, setDialog] = useState(null);
   const [q, setQ] = useState('');
   const canCreate = user.is_admin || user.permissions.production?.can_create;
-  const load = useCallback(() => api('GET', `/api/production${date ? `?date=${date}` : ''}`).then(setRep), [date]);
-  useEffect(() => { load(); }, [load]);
+  const [rep, load] = useGet(`/api/production${date ? `?date=${date}` : ''}`);
   const showMoney = rep && 'amount' in rep.totals;
   const done = () => { setDialog(null); load(); };
 
   return (
     <section>
       <div className="toolbar">
-        <input type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('date')} />
+        <Inp type="date" value={date} onChange={(e) => setDate(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('date')} />
         <button className="secondary" onClick={() => setDate('')} disabled={!date}>{t('seeAll')}</button>
         <button className="secondary" onClick={() => setDate(dhakaDay(-1))}>{t('yesterday')}</button>
-        <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 200 }} />
+        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} style={{ maxWidth: 200 }} />
         <span style={{ flex: 1 }} />
-        <button className="secondary" onClick={() => window.print()}>{t('print')}</button>
+        <PrintGate><button className="secondary" onClick={() => window.print()}>{t('print')}</button></PrintGate>
         {user.is_admin && <button className="secondary" onClick={() => setDialog({ type: 'machines' })}>{t('machines')}</button>}
         {canCreate && <button onClick={() => setDialog({ type: 'entry' })}>{t('add')}</button>}
       </div>
@@ -55,7 +56,7 @@ export default function Production({ user }) {
               <td>{r.operator_a}</td><td className="num">{kg(r.qty_a)}</td>
               <td>{r.operator_b}</td><td className="num">{kg(r.qty_b)}</td><td className="num"><strong>{kg(r.total)}</strong></td>
               {showMoney && <><td className="num">{money(r.rate)}</td><td className="num">{money(r.amount)}</td></>}
-              <td className="actions">{user.is_admin && <button className="link" onClick={() => setDialog({ type: 'entries', row: r })}>{t('entries')}</button>}</td>
+              <td className="actions">{canDo(user, 'production', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'entries', row: r })}>{t('entries')}</button>}</td>
             </tr>
           ))}
           {rep && !rep.rows.length && <tr><td colSpan={showMoney ? 16 : 14} className="muted">{t('noRows')}</td></tr>}
@@ -74,6 +75,27 @@ export default function Production({ user }) {
   );
 }
 
+// Every detail of the chosen Job, read-only, so the operator can check the entry against it.
+function JobPanel({ job, t }) {
+  if (!job) return <p className="muted">…</p>;
+  const a = job.attributes || {};
+  const j = (v) => (Array.isArray(v) ? v.filter(Boolean).join(', ') : v) || '';
+  const items = [
+    ['Job ID', job.job_id], [t('party'), job.party_name_en], [t('buyer'), job.buyer], [t('order'), job.order_no],
+    ['Program', job.program_no], ['Program Qty (kg)', job.program_qty], ['F/T', job.fabric_type],
+    ['M/Dia', j(a.m_dia)], ['F/Dia', j(a.f_dia)], ['SL', j(a.sl)], ['F/GSM', j(a.f_gsm)], ['Color', j(a.color)],
+  ].filter(([, v]) => v && v !== '-');
+  return (
+    <div className="job-detail-box">
+      <div className="job-info-grid">{items.map(([k, v]) => <span key={k}><em>{k}</em> {v}</span>)}</div>
+      <table className="lines" style={{ marginTop: 8 }}>
+        <thead><tr><th>Count</th><th>Brand</th><th>Lot</th><th className="num">{t('qtyKg')}</th></tr></thead>
+        <tbody>{(job.lines || []).map((l, i) => <tr key={i}><td>{l.count || '-'}</td><td>{l.brand || '-'}</td><td>{l.lot || '-'}</td><td className="num">{l.qty}</td></tr>)}</tbody>
+      </table>
+    </div>
+  );
+}
+
 function EntryForm({ onClose, onSaved, defaultDate }) {
   const { t } = useI18n();
   const [machines, setMachines] = useState([]);
@@ -82,18 +104,29 @@ function EntryForm({ onClose, onSaved, defaultDate }) {
   const [balance, setBalance] = useState(null); // { old_job, left_on, yarn_lines, rows }
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
+  const set = (k) => (e) => { setWarn(''); setForm({ ...form, [k]: e.target.value }); };
+  const [full, setFull] = useState(null); // the whole Job, shown under the form
+  const [mcDia, setMcDia] = useState([]); // DIA of the typed machine, from the Company Profile
+  const [warn, setWarn] = useState('');
+  const [fit, setFit] = useState([]); // machine numbers whose Company Profile DIA matches the Job's M/DIA
   useEffect(() => { api('GET', '/api/machines').then(setMachines); }, []);
+  useEffect(() => { setFull(null); if (job) api('GET', `/api/production/job/${job.id}`).then(setFull).catch(() => {}); }, [job]);
+  useEffect(() => { api('GET', '/api/machines/profile').then(setMcDia).catch(() => {}); }, []);
+  useEffect(() => { setFit([]); if (job) api('GET', `/api/machines/by-job/${job.id}`).then((r) => { setFit(r.machines); if (r.machines.length === 1) setForm((f) => (f.mc_no ? f : { ...f, mc_no: r.machines[0] })); }).catch(() => {}); }, [job]);
 
-  async function save(balanceRows) {
+  const mineDia = mcDia.filter((d) => String(d.serial_no).toLowerCase() === form.mc_no.trim().toLowerCase());
+  const liveWarn = job && full && mineDia.length && (full.attributes?.m_dia || []).length && !fit.includes(mineDia[0].serial_no)
+    ? `${t('mcDiaWarn1')} ${form.mc_no}: ${mineDia.map((d) => (d.gauge ? `${d.dia}x${d.gauge}` : d.dia)).join(', ')} — ${t('mcDiaWarn2')}: ${full.attributes.m_dia.join(', ')}.` : '';
+  async function save(balanceRows, confirm) {
     if (!job) return setError(t('pickJob'));
     setError(''); setBusy(true);
     try {
-      await api('POST', '/api/production', { ...form, job_id: job.id, ...(balanceRows ? { balance: balanceRows } : {}) });
+      await api('POST', '/api/production', { ...form, job_id: job.id, ...(confirm ? { confirm: true } : {}), ...(balanceRows ? { balance: balanceRows } : {}) });
       onSaved();
     } catch (err) {
       setBusy(false);
-      if (err instanceof ApiError && err.status === 409 && err.body.needs_balance) {
+      if (err instanceof ApiError && err.status === 409 && err.body.confirm) setWarn(err.body.warning);
+      else if (err instanceof ApiError && err.status === 409 && err.body.needs_balance) {
         const nb = err.body.needs_balance;
         setBalance({ ...nb, rows: nb.yarn_lines.map((l) => ({ yarn_line_id: l.id, bag_ctn: '', qty: '' })) });
       } else setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError'));
@@ -109,8 +142,8 @@ function EntryForm({ onClose, onSaved, defaultDate }) {
           <tbody>{balance.yarn_lines.map((l, i) => (
             <tr key={l.id}>
               <td>{l.count}</td><td>{l.brand}</td><td>{l.lot}</td>
-              <td><input value={balance.rows[i].bag_ctn} aria-label={`balance bag ${i + 1}`} onChange={(e) => setBalance({ ...balance, rows: balance.rows.map((r, x) => (x === i ? { ...r, bag_ctn: e.target.value } : r)) })} /></td>
-              <td><input type="number" min="0" step="0.001" className="num" value={balance.rows[i].qty} aria-label={`balance qty ${i + 1}`} onChange={(e) => setBalance({ ...balance, rows: balance.rows.map((r, x) => (x === i ? { ...r, qty: e.target.value } : r)) })} /></td>
+              <td><Inp value={balance.rows[i].bag_ctn} aria-label={`balance bag ${i + 1}`} onChange={(e) => setBalance({ ...balance, rows: balance.rows.map((r, x) => (x === i ? { ...r, bag_ctn: e.target.value } : r)) })} /></td>
+              <td><Inp type="number" min="0" step="0.001" className="num" value={balance.rows[i].qty} aria-label={`balance qty ${i + 1}`} onChange={(e) => setBalance({ ...balance, rows: balance.rows.map((r, x) => (x === i ? { ...r, qty: e.target.value } : r)) })} /></td>
             </tr>
           ))}</tbody>
         </table>
@@ -129,22 +162,24 @@ function EntryForm({ onClose, onSaved, defaultDate }) {
         <div className="grid4">
           <Field label={t('date')} type="date" value={form.entry_date} onChange={set('entry_date')} required />
           <label>MC No
-            <input list="mc-list" value={form.mc_no} onChange={set('mc_no')} required autoComplete="off" />
-            <datalist id="mc-list">{machines.map((m) => <option key={m.id} value={m.mc_no} />)}</datalist>
+            <Inp list="mc-list" value={form.mc_no} onChange={set('mc_no')} required autoComplete="off" />
+            <datalist id="mc-list">{(fit.length ? machines.filter((m) => fit.includes(m.mc_no)) : machines).map((m) => <option key={m.id} value={m.mc_no} />)}</datalist>
+            {job && <span className="muted text-sm">{fit.length ? `${t("hmMachines")}: ${fit.join(', ')}` : t('noProfileMachine')}</span>}
           </label>
           <label>{t('shift')}
-            <select value={form.shift} onChange={set('shift')}><option value="a">A</option><option value="b">B</option></select>
+            <Sel value={form.shift} onChange={set('shift')}><option value="a">A</option><option value="b">B</option></Sel>
           </label>
           <Field label={t('operator')} value={form.operator} onChange={set('operator')} />
           <Field label={t('roll')} value={form.roll} onChange={set('roll')} />
           <Field label={t('qtyKg')} type="number" min="0" step="0.001" value={form.qty} onChange={set('qty')} required />
-          <label style={{ gridColumn: 'span 2' }}>Job ID <JobPicker anyParty value={job} label="job" onChange={setJob} /></label>
+          <label style={{ gridColumn: 'span 2' }}>Job ID <JobPicker anyParty value={job} label="job" onChange={(j) => { setWarn(''); setJob(j); }} /></label>
         </div>
-        {job && <div className="job-detail-box"><JobInfo job={job} /></div>}
+        {job && <JobPanel job={full} t={t} />}
+        {liveWarn && <p className="warn-box" role="alert">⚠ {liveWarn}</p>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions">
           <button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button>
-          <button type="submit" disabled={busy}>{t('save')}</button>
+          {warn ? <button type="button" disabled={busy} onClick={() => save(null, true)}>{t('saveAnyway')}</button> : <button type="submit" disabled={busy}>{t('save')}</button>}
         </div>
       </form>
     </Modal>
@@ -163,15 +198,15 @@ function Machines({ onClose }) {
   async function patch(m, body) { setError(''); try { await api('PUT', `/api/machines/${m.id}`, body); load(); } catch (err) { fail(err); } }
   return (
     <Modal title={t('machines')} onClose={onClose} wide>
-      <form onSubmit={add} className="toolbar"><input value={no} onChange={(e) => setNo(e.target.value)} placeholder="MC no" aria-label="MC no" style={{ maxWidth: 160 }} /><button type="submit" disabled={!no.trim()}>{t('add')}</button></form>
+      <form onSubmit={add} className="toolbar"><Inp value={no} onChange={(e) => setNo(e.target.value)} placeholder="MC no" aria-label="MC no" style={{ maxWidth: 160 }} /><button type="submit" disabled={!no.trim()}>{t('add')}</button></form>
       {error && <p className="error" role="alert">{error}</p>}
       <table>
         <thead><tr><th>MC</th><th>{t('askBalance')}</th><th>{t('active')}</th></tr></thead>
         <tbody>{list.map((m) => (
           <tr key={m.id}>
             <td>{m.mc_no}</td>
-            <td><input type="checkbox" checked={m.job_change_prompt} onChange={(e) => patch(m, { job_change_prompt: e.target.checked })} aria-label={`prompt ${m.mc_no}`} /></td>
-            <td><input type="checkbox" checked={m.active} onChange={(e) => patch(m, { active: e.target.checked })} aria-label={`active ${m.mc_no}`} /></td>
+            <td><Inp type="checkbox" checked={m.job_change_prompt} onChange={(e) => patch(m, { job_change_prompt: e.target.checked })} aria-label={`prompt ${m.mc_no}`} /></td>
+            <td><Inp type="checkbox" checked={m.active} onChange={(e) => patch(m, { active: e.target.checked })} aria-label={`active ${m.mc_no}`} /></td>
           </tr>
         ))}</tbody>
       </table>
@@ -194,11 +229,11 @@ function Entries({ row, date, onClose, onChanged }) {
         <thead><tr><th>{t('date')}</th><th>{t('shift')}</th><th>{t('operator')}</th><th>{t('roll')}</th><th className="num">{t('qtyKg')}</th>{showMoney && <th className="num">{t('amount')}</th>}<th /></tr></thead>
         <tbody>{list.map((e) => (edit?.id === e.id ? (
           <tr key={e.id}>
-            <td><input type="date" value={edit.entry_date} onChange={(x) => setEdit({ ...edit, entry_date: x.target.value })} /></td>
-            <td><select value={edit.shift} onChange={(x) => setEdit({ ...edit, shift: x.target.value })}><option value="a">A</option><option value="b">B</option></select></td>
-            <td><input value={edit.operator || ''} onChange={(x) => setEdit({ ...edit, operator: x.target.value })} /></td>
-            <td><input value={edit.roll || ''} onChange={(x) => setEdit({ ...edit, roll: x.target.value })} /></td>
-            <td><input type="number" step="0.001" className="num" value={edit.qty} onChange={(x) => setEdit({ ...edit, qty: x.target.value })} /></td>
+            <td><Inp type="date" value={edit.entry_date} onChange={(x) => setEdit({ ...edit, entry_date: x.target.value })} /></td>
+            <td><Sel value={edit.shift} onChange={(x) => setEdit({ ...edit, shift: x.target.value })}><option value="a">A</option><option value="b">B</option></Sel></td>
+            <td><Inp value={edit.operator || ''} onChange={(x) => setEdit({ ...edit, operator: x.target.value })} /></td>
+            <td><Inp value={edit.roll || ''} onChange={(x) => setEdit({ ...edit, roll: x.target.value })} /></td>
+            <td><Inp type="number" step="0.001" className="num" value={edit.qty} onChange={(x) => setEdit({ ...edit, qty: x.target.value })} /></td>
             {showMoney && <td />}
             <td className="actions"><button className="link" onClick={saveEdit}>{t('save')}</button><button className="link" onClick={() => setEdit(null)}>{t('cancel')}</button></td>
           </tr>

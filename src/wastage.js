@@ -60,7 +60,7 @@ async function createWastage(actor, input) {
 async function getWastage(id, { canSeeMoney }) {
   const { rows: [h] } = await pool.query(
     `SELECT c.id, c.challan_no, to_char(c.doc_date, 'YYYY-MM-DD') AS doc_date, c.party_id, p.name_en AS name, p.address AS party_address, c.received_by, c.receiver_contact, c.remarks,
-            c.approved_at, u.full_name AS approved_by_name, c.approved_by
+            c.approved_at, u.full_name AS approved_by_name, c.approved_by, c.signature_mode
        FROM challan c JOIN party p ON p.id = c.party_id LEFT JOIN app_user u ON u.id = c.approved_by WHERE c.id = $1 AND c.kind = 'wastage_delivery' AND c.deleted_at IS NULL`, [id]);
   if (!h) throw httpError(404, 'challan not found');
   const { rows: lines } = await pool.query(`SELECT description, bag_roll, qty::float8 AS qty, rate::float8 AS rate FROM wastage_line WHERE challan_id = $1 ORDER BY position`, [id]);

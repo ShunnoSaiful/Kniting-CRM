@@ -93,7 +93,7 @@ async function createYarnChallan(actor, kind, input, { confirm = false } = {}) {
 async function getChallan(id) {
   const { rows: [h] } = await pool.query(
     `SELECT c.*, to_char(c.doc_date, 'YYYY-MM-DD') AS doc_date_s, p.name_en AS party_name_en, p.name_bn AS party_name_bn, p.address AS party_address, p.phone AS party_phone,
-            u.full_name AS approved_by_name
+            u.full_name AS approved_by_name, c.signature_mode
        FROM challan c JOIN party p ON p.id = c.party_id LEFT JOIN app_user u ON u.id = c.approved_by
       WHERE c.id = $1 AND c.deleted_at IS NULL`, [id]);
   if (!h) throw httpError(404, 'challan not found');
@@ -127,7 +127,10 @@ async function listChallans(kind, { q, limit = 5000, offset = 0 } = {}) {
             (SELECT string_agg(j.job_id, ', ' ORDER BY m.position) FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id) AS jobs,
             (SELECT string_agg(DISTINCT j.buyer, ', ') FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.buyer IS NOT NULL) AS buyer,
             (SELECT string_agg(DISTINCT j.order_no, ', ') FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.order_no IS NOT NULL) AS order_no,
-            (SELECT string_agg(DISTINCT j.fabric_type, ', ') FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.fabric_type IS NOT NULL) AS fabric_type
+            (SELECT string_agg(DISTINCT j.fabric_type, ', ') FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.fabric_type IS NOT NULL) AS fabric_type,
+            (SELECT string_agg(DISTINCT y.count, ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id WHERE m.challan_id = c.id AND y.count IS NOT NULL) AS yarn_count,
+            (SELECT string_agg(DISTINCT y.brand, ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id WHERE m.challan_id = c.id AND y.brand IS NOT NULL) AS yarn_brand,
+            (SELECT string_agg(DISTINCT y.lot, ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id WHERE m.challan_id = c.id AND y.lot IS NOT NULL) AS yarn_lot
        FROM challan c JOIN party p ON p.id = c.party_id LEFT JOIN app_user au ON au.id = c.approved_by
       WHERE ${where} ORDER BY c.entered_at DESC, c.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
   return rows;
@@ -142,16 +145,17 @@ async function challanHistory(id) {
 }
 
 // Only an authorizer who has saved a signature can approve; the approval is who and when.
-async function approveChallan(actor, id) {
+async function approveChallan(actor, id, mode = 'online') {
   if (!actor.is_authorizer) throw httpError(403, 'only an authorizer can approve a challan');
-  if (!actor.has_signature) throw httpError(409, 'upload your signature first (My signature)');
+  if (mode !== 'online' && mode !== 'offline') throw httpError(400, 'signature must be online or offline');
+  if (mode === 'online' && !actor.has_signature) throw httpError(409, 'upload your signature first (My signature)');
   await tx(async (c) => {
     const { rows: [h] } = await c.query('SELECT id, kind, approved_at FROM challan WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
     if (!h) throw httpError(404, 'challan not found');
     if (h.kind === 'fabrics_received') throw httpError(400, 'an incoming challan is not approved');
     if (h.approved_at) throw httpError(409, 'this challan is already approved');
-    await c.query('UPDATE challan SET approved_by = $1, approved_at = now(), updated_at = now(), updated_by = $1 WHERE id = $2', [actor.id, id]);
-    await writeAudit(c, { userId: actor.id, table: 'challan', rowId: id, action: 'approve' });
+    await c.query('UPDATE challan SET approved_by = $1, approved_at = now(), signature_mode = $3, updated_at = now(), updated_by = $1 WHERE id = $2', [actor.id, id, mode]);
+    await writeAudit(c, { userId: actor.id, table: 'challan', rowId: id, action: 'approve', newValues: { signature: mode } });
   });
   return getChallan(id);
 }
@@ -172,7 +176,7 @@ async function updateYarnChallan(actor, id, input, { confirm = false } = {}) {
     const { oldValues, newValues, changed } = diff(flat(before, bl), { ...flat(before, bl), ...p, lines });
     if (!changed) return;
     const cols = Object.keys(newValues).filter((k) => k !== 'lines');
-    const sets = [...cols.map((k, i) => `${k} = $${i + 1}`), 'updated_at = now()', `updated_by = $${cols.length + 1}`, 'approved_by = NULL', 'approved_at = NULL'];
+    const sets = [...cols.map((k, i) => `${k} = $${i + 1}`), 'updated_at = now()', `updated_by = $${cols.length + 1}`, 'approved_by = NULL', 'approved_at = NULL', 'signature_mode = NULL'];
     await c.query(`UPDATE challan SET ${sets.join(', ')} WHERE id = $${cols.length + 2}`, [...cols.map((k) => newValues[k]), actor.id, id]);
     if ('lines' in newValues) await writeLines(c, id, lines);
     await writeAudit(c, { userId: actor.id, table: 'challan', rowId: id, action: 'update', oldValues, newValues });

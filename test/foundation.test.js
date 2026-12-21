@@ -39,7 +39,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  await pool.query('TRUNCATE bank_txn, bank_account, app_role, doc_record, doc_file, proforma_invoice, lc_doc, wastage_line, payment, salary_row, salary_sheet, pay_adjustment, pay_run, attendance, holiday, employee, cash_entry, debit_balance, expense_category, store_movement, store_item, balance_yarn, production_entry, machine, bill, fabrics_movement, yarn_movement, challan, job_attribute, job_yarn_line, job, app_setting, audit_log, password_reset, user_permission, party, counter, app_user RESTART IDENTITY CASCADE');
+  await pool.query('TRUNCATE bank_txn, bank_account, doc_record, doc_file, proforma_invoice, lc_doc, wastage_line, payment, salary_row, salary_sheet, pay_adjustment, pay_run, attendance, holiday, employee, cash_entry, debit_balance, expense_category, store_movement, store_item, balance_yarn, production_entry, machine, bill, fabrics_movement, yarn_movement, challan, job_attribute, job_yarn_line, job, app_setting, audit_log, password_reset, user_permission, party, counter, app_user RESTART IDENTITY CASCADE');
   const { rows } = await pool.query(
     `INSERT INTO app_user (username, password_hash, full_name, is_admin) VALUES ('admin', $1, 'Admin', true) RETURNING *`,
     [await auth.hashPassword('secret1')]
@@ -1299,7 +1299,7 @@ test('doc module: records, uploads, PI numbering with carried-over terms, permis
   assert.equal(folders.body.find((f) => f.name_en === 'Sawda Fashion').pi_count, 1);
 });
 
-test('bank accounts, credit vouchers and roles', async () => {
+test('bank accounts and credit vouchers', async () => {
   const a = await signIn('admin', 'secret1');
   const mk = await api('POST', '/api/users', { token: a, body: { username: 'teller', password: 'pw123456', full_name: 'Teller' } });
   await api('PUT', `/api/users/${mk.body.id}/permissions`, { token: a, body: { permissions: [{ module: 'bank', can_view: true, can_create: true }] } });
@@ -1335,15 +1335,49 @@ test('bank accounts, credit vouchers and roles', async () => {
   const cl = await api('GET', '/api/credit-vouchers', { token: a });
   assert.equal(cl.body.length, 2);
   assert.equal((await api('GET', '/api/credit-vouchers', { token: t })).status, 403);
+});
 
-  // roles: Admin only, validated, applied by the screen
-  assert.equal((await api('GET', '/api/roles', { token: t })).status, 403);
-  const r = await api('POST', '/api/roles', { token: a, body: { name: 'Accountant', permissions: [{ module: 'bill', can_view: true, can_see_money: true }, { module: 'expense', can_view: false }] } });
-  assert.equal(r.status, 201, JSON.stringify(r.body));
-  assert.equal((await api('POST', '/api/roles', { token: a, body: { name: 'accountant', permissions: [] } })).status, 409);
-  assert.equal((await api('POST', '/api/roles', { token: a, body: { name: 'Bad', permissions: [{ module: 'nope', can_view: true }] } })).status, 400);
-  const roles = await api('GET', '/api/roles', { token: a });
-  assert.equal(roles.body[0].permissions.length, 1);
-  assert.equal((await api('DELETE', `/api/roles/${r.body.id}`, { token: a, body: { reason: 'test' } })).status, 204);
-  assert.equal((await api('GET', '/api/roles', { token: a })).body.length, 0);
+test('edit and print ticks: Edit lets a non-Admin change entries, delete stays Admin-only', async () => {
+  const a = await signIn('admin', 'secret1');
+  const mk = await api('POST', '/api/users', { token: a, body: { username: 'editor', password: 'pw123456', full_name: 'Editor' } });
+  const setPerm = (p) => api('PUT', `/api/users/${mk.body.id}/permissions`, { token: a, body: { permissions: [{ module: 'party', can_view: true, can_create: true, ...p }] } });
+  await setPerm({});
+  const e = await signIn('editor', 'pw123456');
+  const p = await api('POST', '/api/parties', { token: e, body: { name_en: 'Edit Test Party' } });
+  assert.equal(p.status, 201);
+  const id = p.body.party.id;
+  assert.equal((await api('PUT', `/api/parties/${id}`, { token: e, body: { phone: '017' } })).status, 403);
+  await setPerm({ can_edit: true });
+  const e2 = await signIn('editor', 'pw123456');
+  assert.equal((await api('PUT', `/api/parties/${id}`, { token: e2, body: { phone: '017' } })).status, 200);
+  assert.equal((await api('DELETE', `/api/parties/${id}`, { token: e2 })).status, 403);
+  const me = (await api('GET', '/api/me', { token: e2 })).body;
+  assert.equal(me.permissions.party.can_edit, true);
+  assert.equal(!!me.permissions.party.can_print, false);
+});
+
+test('machine numbers follow the Job M/DIA through the Company Profile', async () => {
+  const production = require('../src/production');
+  const a = await signIn('admin', 'secret1');
+  for (const r of [{ serial_no: 'MC-7', machine_type: 'Single Jersey', dia: '34', gauge: '24' }, { serial_no: 'MC-8', machine_type: 'Single Jersey', dia: '36x24' }, { serial_no: 'MC-9', machine_type: 'Rib', dia: '30', gauge: '18' }]) {
+    assert.equal((await api('POST', '/api/doc/records/profile', { token: a, body: r })).status, 201);
+  }
+  assert.deepEqual(await production.machinesForDia('34x24'), ['MC-7']);
+  assert.deepEqual(await production.machinesForDia('36 X 24'), ['MC-8']);
+  assert.deepEqual(await production.machinesForDia('40x20'), []);
+});
+
+test('production warns when the machine DIA does not fit the Job M/DIA, and saves after confirm', async () => {
+  const a = await signIn('admin', 'secret1');
+  await api('POST', '/api/doc/records/profile', { token: a, body: { serial_no: 'MC-W1', machine_type: 'Single Jersey', dia: '36', gauge: '24' } });
+  const party = (await api('POST', '/api/parties', { token: a, body: { name_en: 'Warn Party' } })).body.party;
+  const j = await api('POST', '/api/jobs', { token: a, body: { party_id: party.id, received_date: '2026-12-01', buyer: 'B', order_no: 'O', fabric_type: 'SJ', rate: 10, attributes: { m_dia: ['34x24'] }, lines: [{ count: '30/S', brand: 'X', lot: 'L1', qty: 100 }] } });
+  assert.equal(j.status, 201, JSON.stringify(j.body));
+  const jobPk = j.body.job?.id ?? j.body.id;
+  const body = { entry_date: '2026-12-02', mc_no: 'MC-W1', shift: 'a', qty: 10, job_id: jobPk };
+  const r1 = await api('POST', '/api/production', { token: a, body });
+  assert.equal(r1.status, 409);
+  assert.equal(r1.body.confirm, true);
+  const r2 = await api('POST', '/api/production', { token: a, body: { ...body, confirm: true } });
+  assert.equal(r2.status, 201, JSON.stringify(r2.body));
 });

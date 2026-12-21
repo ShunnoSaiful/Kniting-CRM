@@ -1,22 +1,22 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { Inp } from './Inputs.jsx';
+import { useQuery } from '@tanstack/react-query';
+import { useDebouncedValue } from '@mantine/hooks';
 
 // Type to search parties (English or Bangla, typo-tolerant), then choose one. Reports the party id.
 export default function PartyPicker({ value, valueLabel = '', onChange, label }) {
   const { t } = useI18n();
   const [q, setQ] = useState(valueLabel);
-  const [options, setOptions] = useState([]);
   const [open, setOpen] = useState(false);
   useEffect(() => { if (valueLabel) setQ(valueLabel); }, [valueLabel]); // a saved record fills in after the form opens
-  useEffect(() => {
-    if (!open) return undefined;
-    const h = setTimeout(() => api('GET', `/api/parties/options?q=${encodeURIComponent(q)}`).then(setOptions).catch(() => setOptions([])), 200);
-    return () => clearTimeout(h);
-  }, [q, open]);
+  const [dq] = useDebouncedValue(q, 200);
+  const { data: options0 } = useQuery({ queryKey: ['party-options', dq], queryFn: () => api('GET', `/api/parties/options?q=${encodeURIComponent(dq)}`), enabled: open });
+  const options = options0 ?? [];
   return (
-    <label>{label}
-      <input value={q} placeholder={t('search')} autoComplete="off"
+    <div className="job-picker">
+      <Inp label={label} value={q} placeholder={t('search')} autoComplete="off"
         onFocus={() => setOpen(true)}
         onChange={(e) => { setQ(e.target.value); setOpen(true); if (value) onChange(null, ''); }} />
       {open && (
@@ -29,7 +29,7 @@ export default function PartyPicker({ value, valueLabel = '', onChange, label })
           {!options.length && <li className="muted">{t('noRows')}</li>}
         </ul>
       )}
-      <input type="hidden" value={value || ''} required readOnly />
-    </label>
+      <Inp type="hidden" value={value || ''} required readOnly />
+    </div>
   );
 }

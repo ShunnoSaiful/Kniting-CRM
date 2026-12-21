@@ -1,4 +1,8 @@
-// A labelled input. Pass `as="select"` with children for a drop-down.
-export default function Field({ label, as: Tag = 'input', children, ...props }) {
-  return <label>{label}<Tag {...props}>{children}</Tag></label>;
+import { Inp, Sel, Txt } from './Inputs.jsx';
+
+// A labelled input. Pass `as="select"` with children for a drop-down, `as="textarea"` for a text area.
+export default function Field({ as, children, ...props }) {
+  if (as === 'select') return <Sel {...props}>{children}</Sel>;
+  if (as === 'textarea') return <Txt {...props} />;
+  return <Inp {...props} />;
 }

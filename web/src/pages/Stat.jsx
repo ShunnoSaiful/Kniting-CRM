@@ -1,6 +1,8 @@
+import { PrintGate } from '../lib/perm.jsx';
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { Inp } from '../components/Inputs.jsx';
 
 const kg = (n) => (n === null || n === undefined ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
 const ddmmyy = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}`; };
@@ -38,11 +40,11 @@ export default function Stat() {
     <section>
       <div className="toolbar">
         {[['job', 'stJobF'], ['party', 'stPartyF'], ['buyer', 'stBuyerF'], ['order', 'stOrderF'], ['program', 'stProgramF']].map(([k, l]) => (
-          <input key={k} value={f[k]} onChange={set(k)} placeholder={t(l)} aria-label={t(l)} style={{ maxWidth: 150 }} />
+          <Inp key={k} value={f[k]} onChange={set(k)} placeholder={t(l)} aria-label={t(l)} style={{ maxWidth: 150 }} />
         ))}
         <span style={{ flex: 1 }} />
         <button className="secondary" onClick={() => rows && exportCsv(rows)} disabled={!rows?.length}>{t('stExport')}</button>
-        <button onClick={() => window.print()}>{t('stPrintReport')}</button>
+        <PrintGate><button onClick={() => window.print()}>{t('stPrintReport')}</button></PrintGate>
       </div>
       <div className="wide-scroll">
         <table className="stat-table">

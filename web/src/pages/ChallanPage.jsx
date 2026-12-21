@@ -11,6 +11,8 @@ import JobPicker from '../components/JobPicker.jsx';
 import JobInfo from '../components/JobInfo.jsx';
 import { ChallanSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
+import { Inp } from '../components/Inputs.jsx';
+import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
@@ -29,7 +31,7 @@ export default function ChallanPage({ kind, user }) {
   return (
     <section>
       <div className="toolbar">
-        <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
         {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
       </div>
       <DataTable
@@ -40,8 +42,9 @@ export default function ChallanPage({ kind, user }) {
           { key: 'jobs', label: 'Job ID' },
           { key: 'buyer', label: t('buyer') },
           { key: 'order_no', label: t('order') },
-          { key: 'fabric_type', label: 'F/T' },
-          { key: 'vehicle_no', label: t('vehicle') },
+          ...(kind === 'yarn_return'
+            ? [{ key: 'yarn_count', label: t('yCount') }, { key: 'yarn_brand', label: t('yBrand') }, { key: 'yarn_lot', label: t('yLot') }]
+            : [{ key: 'fabric_type', label: 'F/T' }, { key: 'vehicle_no', label: t('vehicle') }]),
           { key: 'total_qty', label: t('qtyKg'), num: true, render: (r) => kg(r.total_qty) },
           { key: 'approved', label: t('status'), render: (r) => (r.approved ? <span className="badge ok">{t('approvedBy')} {r.approved_by_name}</span> : <span className="badge wait">{t('waiting')}</span>) },
         ]}
@@ -49,8 +52,8 @@ export default function ChallanPage({ kind, user }) {
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
-            <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button>
-            {user.is_admin && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
+            <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>
+            {canDo(user, kind, 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>
         )}
@@ -108,7 +111,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
     <Modal title={`${id ? t('edit') + ' — ' : ''}${t(`nav.${kind}`)}`} onClose={onClose} xwide>
       <form onSubmit={(e) => { e.preventDefault(); save(false); }} className="job-form">
         <div className="grid4">
-          {<label>{t('challanNo')}<input value={challanNo} title={id ? '' : t('autoNo')} readOnly tabIndex={-1} className="readonly" /></label>}
+          {<label>{t('challanNo')}<Inp value={challanNo} title={id ? '' : t('autoNo')} readOnly tabIndex={-1} className="readonly" /></label>}
           <Field label={t('date')} type="date" value={form.doc_date} onChange={set('doc_date')} required />
           <PartyPicker label={t('party')} value={form.party_id} valueLabel={form.party_label}
             onChange={(pid, label) => { setForm({ ...form, party_id: pid, party_label: label }); if (pid !== form.party_id && kind !== 'yarn_delivery') setLines([BLANK()]); }} />
@@ -125,9 +128,9 @@ function Form({ kind, api_, id, onClose, onSaved }) {
                 <tr key={i}>
                   <td><JobPicker partyId={kind === 'yarn_delivery' ? null : form.party_id} anyParty={kind === 'yarn_delivery'} value={l.job} label={`job ${i + 1}`} onChange={(job) => setLine(i, { job })} /></td>
                   <td className="job-info"><JobInfo job={l.job} /></td>
-                  <td><input value={l.bag_ctn} onChange={(e) => setLine(i, { bag_ctn: e.target.value })} aria-label={`bag ${i + 1}`} /></td>
-                  <td><input type="number" min="0" step="0.001" className="num" value={l.program_qty} onChange={(e) => setLine(i, { program_qty: e.target.value })} aria-label={`program ${i + 1}`} /></td>
-                  <td><input type="number" min="0" step="0.001" className="num" value={l.delivery_qty} onChange={(e) => setLine(i, { delivery_qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
+                  <td><Inp value={l.bag_ctn} onChange={(e) => setLine(i, { bag_ctn: e.target.value })} aria-label={`bag ${i + 1}`} /></td>
+                  <td><Inp type="number" min="0" step="0.001" className="num" value={l.program_qty} onChange={(e) => setLine(i, { program_qty: e.target.value })} aria-label={`program ${i + 1}`} /></td>
+                  <td><Inp type="number" min="0" step="0.001" className="num" value={l.delivery_qty} onChange={(e) => setLine(i, { delivery_qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
                   <td className="x">{lines.length > 1 && <button type="button" className="link danger" onClick={() => setLines(lines.filter((_, x) => x !== i))} aria-label={`remove ${i + 1}`}>×</button>}</td>
                 </tr>
               ))}
@@ -169,9 +172,9 @@ function View({ kind, api_, id, user, onClose }) {
   const c = data.challan;
   const approved = !!c.approved_at;
 
-  async function approve() {
+  async function approve(mode) {
     setError('');
-    try { await api('POST', `${api_}/${id}/approve`); await reload(); }
+    try { await api('POST', `${api_}/${id}/approve`, { mode }); await reload(); }
     catch (err) { setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError')); }
   }
   async function print() {
@@ -211,14 +214,14 @@ function View({ kind, api_, id, user, onClose }) {
       </p>
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions">
-        {!approved && user.is_authorizer && <button type="button" onClick={approve}>{t('approve')}</button>}
-        <button type="button" className="secondary" disabled={!approved} onClick={print} title={approved ? '' : t('awaitingApproval')}>{t('print')}</button>
+        {!approved && user.is_authorizer && <><button type="button" onClick={() => approve('online')}>{t('approveOnline')}</button><button type="button" className="secondary" onClick={() => approve('offline')}>{t('approveOffline')}</button></>}
+        <PrintGate><button type="button" className="secondary" disabled={!approved} onClick={print} title={approved ? '' : t('awaitingApproval')}>{t('print')}</button></PrintGate>
       </div>
       <h3>{t('history')}</h3>
       <ul>{data.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} — {h.action} — {h.by}</li>)}</ul>
       {printing && createPortal(
         <div className="printable print-only">
-          <ChallanSheet co={co} d={sheet} kind={kind} approval={{ userId: c.approved_by, name: c.approved_by_name }} />
+          <ChallanSheet co={co} d={sheet} kind={kind} approval={{ userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode }} />
         </div>, document.body)}
     </Modal>
   );

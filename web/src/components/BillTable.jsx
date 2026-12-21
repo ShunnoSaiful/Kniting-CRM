@@ -1,9 +1,11 @@
+import { PrintGate } from '../lib/perm.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Modal from './Modal.jsx';
 import Field from './Field.jsx';
 import { BillView } from '../pages/BillPage.jsx';
+import { Inp, Sel } from './Inputs.jsx';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -48,12 +50,12 @@ export default function BillTable({ side, user }) {
   return (
     <section>
       <div className="toolbar">
-        <input type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        <select value={partyId} onChange={(e) => setPartyId(e.target.value)} style={{ maxWidth: 240 }} aria-label={t('party')}>
+        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
+        <Sel value={partyId} onChange={(e) => setPartyId(e.target.value)} style={{ maxWidth: 240 }} aria-label={t('party')}>
           <option value="">{t('party')}: —</option>{parties.map((p) => <option key={p.id} value={p.id}>{p.name_en}</option>)}
-        </select>
+        </Sel>
         <span style={{ flex: 1 }} />
-        <button className="secondary" onClick={() => window.print()}>{t('print')}</button>
+        <PrintGate><button className="secondary" onClick={() => window.print()}>{t('print')}</button></PrintGate>
         {canPay && <button onClick={() => setDialog({ type: 'pay' })}>{t('ldPaymentBtn')}</button>}
       </div>
       <p className="muted">{t('ldAdvance')}</p>
@@ -77,7 +79,7 @@ export default function BillTable({ side, user }) {
                     <td>{r.money_received_no}</td><td>{r.type === 'payment' ? t(METHOD[r.method]) : ''}</td><td className="num">{r.type === 'payment' ? money(r.received) : ''}</td><td className="num">{r.type === 'payment' ? money(r.total_received) : ''}</td>
                     <td className="num"><strong>{money(r.balance)}</strong></td>
                     <td className="actions">
-                      {r.type === 'bill' && <><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('view')}</button><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('print')}</button></>}
+                      {r.type === 'bill' && <><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('view')}</button><PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('print')}</button></PrintGate></>}
                       {r.type === 'bill' && user.is_admin && <button className="link danger" onClick={() => removeBill(r)}>{t('delete')}</button>}
                       {r.type === 'payment' && user.is_admin && <button className="link danger" onClick={() => removePayment(r)}>{t('delete')}</button>}
                     </td>
@@ -111,7 +113,7 @@ function PaymentForm({ side, parties, defaultParty, onClose, onSaved }) {
         <div className="grid4">
           <Field label={t('date')} type="date" value={f.paid_on} onChange={set('paid_on')} required />
           <label style={{ gridColumn: 'span 2' }}>{t('party')}
-            <select value={f.party_id} onChange={set('party_id')} required><option value="" />{parties.map((p) => <option key={p.id} value={p.id}>{p.name_en}</option>)}</select>
+            <Sel value={f.party_id} onChange={set('party_id')} required><option value="" />{parties.map((p) => <option key={p.id} value={p.id}>{p.name_en}</option>)}</Sel>
           </label>
           <Field label="Money Received No" value={f.money_received_no} onChange={set('money_received_no')} />
           <Field label={t('ldMethod')} as="select" value={f.method} onChange={set('method')}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Field>

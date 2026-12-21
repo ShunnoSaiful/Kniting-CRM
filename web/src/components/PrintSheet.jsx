@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { useGet } from '../hooks.js';
 
 // One A4 page for challans, bills and reports. It always prints the latest values, in the language the
 // user has chosen, with English digits. Content goes in `children`; the header and signature block are shared.
@@ -12,8 +13,7 @@ const COMPANY = {
 
 export function PrintSheet({ title, meta = [], children, signatures = ['preparedBy', 'receivedBy', 'authorisedBy'] }) {
   const { t, lang } = useI18n();
-  const [co, setCo] = useState(null);
-  useEffect(() => { api('GET', '/api/company').then(setCo).catch(() => {}); }, []);
+  const [co] = useGet('/api/company');
   // The Admin's Settings win; any blank field falls back to the placeholder.
   const d = COMPANY[lang];
   const pick = (own, fallback) => (own && own.trim()) || fallback;

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useI18n } from '../i18n.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
 import { BillSheet, ChallanSheet, VoucherSheet, useCompany } from '../components/Documents.jsx';
+import { Inp } from '../components/Inputs.jsx';
 
 // Samples built from the client's own Delivery Challan + Gate Pass, Bill and Debit Voucher, filled with the figures on
 // those sheets. Used to check the layout before the real screens exist.
@@ -40,7 +41,7 @@ export default function PrintSample({ user }) {
         ))}
         <button onClick={printNow} disabled={blocked}>{t('print')}</button>
         {isChallan && (
-          <label className="inline"><input type="checkbox" checked={approved} disabled={!canPretend} onChange={(e) => setApproved(e.target.checked)} />
+          <label className="inline"><Inp type="checkbox" checked={approved} disabled={!canPretend} onChange={(e) => setApproved(e.target.checked)} />
             {canPretend ? t('approvedBy') + ': ' + user.full_name : 'To preview an approval: tick "Authorizer" for yourself in Users and upload a signature'}</label>
         )}
         {blocked && <span className="muted">{t('awaitingApproval')}</span>}

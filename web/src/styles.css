@@ -532,3 +532,18 @@ th.sortable { cursor: pointer; user-select: none; } .sort-ar { font-style: norma
 .role-card h3 { margin: 0; font-size: 20px; } .role-card.add { align-items: flex-start; justify-content: space-between; background: var(--accent-soft); border-color: transparent; }
 .perm label.chk { display: flex; gap: 6px; align-items: center; margin: 0; }
 @media (max-width: 900px) { .role-cards { grid-template-columns: 1fr; } }
+
+/* breadcrumb, icon action buttons, search + date tools, totals row */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.crumbs { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.crumbs a { color: var(--accent); text-decoration: none; }
+.crumbs strong { color: var(--ink); font-weight: 600; }
+.with-ic { display: inline-flex !important; align-items: center; gap: 8px; }
+.kebab-menu button.with-ic, .drop-menu button.with-ic { height: 34px !important; width: 100%; justify-content: flex-start; }
+.tbl-tools { flex-wrap: wrap; align-items: flex-end; }
+.tbl-tools .t-search { min-width: 200px; }
+tr.total-row td { font-weight: 700; background: var(--accent-soft); border-top: 2px solid var(--line); }
+@media print { .crumbs { display: none; } }
+
+.warn-box { background: #fff4e0; border: 1px solid #f0b34a; color: #7a4a00; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
+:root[data-theme=dark] .warn-box { background: #3a2b10; color: #ffd48a; }

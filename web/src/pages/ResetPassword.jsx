@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import { Inp } from '../components/Inputs.jsx';
 
 // Without `forgot` this is the page the emailed link opens (/reset?token=...). With it, the page asks for an email.
 export default function ResetPassword({ forgot = false }) {
@@ -34,7 +35,7 @@ export default function ResetPassword({ forgot = false }) {
         {!message && (
           <label>
             {forgot ? t('email') : t('newPassword')}
-            <input type={forgot ? 'email' : 'password'} value={value} onChange={(e) => setValue(e.target.value)} required minLength={forgot ? undefined : 8} autoFocus />
+            <Inp type={forgot ? 'email' : 'password'} value={value} onChange={(e) => setValue(e.target.value)} required minLength={forgot ? undefined : 8} autoFocus />
           </label>
         )}
         {error && <p className="error" role="alert">{error}</p>}

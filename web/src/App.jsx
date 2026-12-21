@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useMantineColorScheme } from '@mantine/core';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, getToken, setToken } from './api.js';
 import { useI18n } from './i18n.jsx';
@@ -22,13 +23,14 @@ import WastagePage from './pages/WastagePage.jsx';
 import Production from './pages/Production.jsx';
 import Icon from './components/Icon.jsx';
 import { RecordPage, DocFiles, LcPage } from './pages/Doc.jsx';
-import { BankPage, CreditPage, RolesPage } from './pages/Finance2.jsx';
+import { BankPage, CreditPage } from './pages/Finance2.jsx';
 import PrintSample from './pages/PrintSample.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
+import { UserContext } from './lib/perm.jsx';
 
 // Sidebar order follows the Part 1 requirements. A page is listed only when the user may view it.
 const MENU = ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'bill', 'stat',
-  'sub_contract', 'production', 'store', 'expense', 'salary', 'monthly_report', 'party', 'users', 'settings', 'print_sample', 'signature', 'doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice', 'bank', 'credit_voucher', 'roles'];
+  'sub_contract', 'production', 'store', 'expense', 'salary', 'monthly_report', 'party', 'users', 'settings', 'print_sample', 'signature', 'doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice', 'bank', 'credit_voucher'];
 // The menu keeps the client's order inside each group; the headings only help the eye.
 const GROUPS = [
   ['inventory', ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'stat', 'production', 'store']],
@@ -36,9 +38,9 @@ const GROUPS = [
   ['hrm', ['salary']],
   ['reports', ['monthly_report']],
   ['doc', ['doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice']],
-  ['system', ['party', 'users', 'roles', 'settings', 'signature', 'print_sample']],
+  ['system', ['party', 'users', 'settings', 'signature', 'print_sample']],
 ];
-const BUILT = { bank: BankPage, credit_voucher: CreditPage, roles: RolesPage, doc_profile: (props) => <RecordPage section="profile" {...props} />, doc_quotation: (props) => <RecordPage section="quotation" {...props} />, doc_notice: (props) => <RecordPage section="notice" {...props} />, doc_files: DocFiles, doc_lc: LcPage, monthly_report: MonthlyReport, sub_contract: SubContract, stat: Stat, salary: Salary, expense: Expense, store: Store, production: Production, fabrics_delivery: (props) => <FabricsPage kind="fabrics_delivery" {...props} />, fabrics_received: (props) => <FabricsPage kind="fabrics_received" {...props} />, wastage_delivery: WastagePage, bill: BillPage, yarn_delivery: (props) => <ChallanPage kind="yarn_delivery" {...props} />, yarn_return: (props) => <ChallanPage kind="yarn_return" {...props} />, yarn_received: YarnReceived, signature: Signature, party: Parties, users: Users, settings: Settings, print_sample: PrintSample };
+const BUILT = { bank: BankPage, credit_voucher: CreditPage, doc_profile: (props) => <RecordPage section="profile" {...props} />, doc_quotation: (props) => <RecordPage section="quotation" {...props} />, doc_notice: (props) => <RecordPage section="notice" {...props} />, doc_files: DocFiles, doc_lc: LcPage, monthly_report: MonthlyReport, sub_contract: SubContract, stat: Stat, salary: Salary, expense: Expense, store: Store, production: Production, fabrics_delivery: (props) => <FabricsPage kind="fabrics_delivery" {...props} />, fabrics_received: (props) => <FabricsPage kind="fabrics_received" {...props} />, wastage_delivery: WastagePage, bill: BillPage, yarn_delivery: (props) => <ChallanPage kind="yarn_delivery" {...props} />, yarn_return: (props) => <ChallanPage kind="yarn_return" {...props} />, yarn_received: YarnReceived, signature: Signature, party: Parties, users: Users, settings: Settings, print_sample: PrintSample };
 
 const GROUP_ICON = { inventory: 'store', finance: 'bill', hrm: 'salary', reports: 'monthly_report', doc: 'doc_files', system: 'settings' };
 
@@ -74,8 +76,9 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
   const [waiting, setWaiting] = useState(0);
+  const { setColorScheme } = useMantineColorScheme();
   const [dark, setDark] = useState(() => { try { const v = localStorage.getItem('theme'); return v ? v === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } });
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } }, [dark]);
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; setColorScheme(dark ? 'dark' : 'light'); try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } }, [dark]);
 
   useEffect(() => {
     if (!getToken()) return setReady(true);
@@ -99,13 +102,14 @@ export default function App() {
   }
 
   const may = (m) => user.is_admin || user.permissions[m]?.can_view;
-  const visible = MENU.filter((m) => (m === 'signature' ? user.is_authorizer : m === 'users' || m === 'roles' || m === 'settings' || m === 'print_sample' ? user.is_admin : m === 'credit_voucher' ? (user.is_admin || (user.permissions.bill?.can_view && user.permissions.bill?.can_see_money)) : m.startsWith('doc_') ? may('doc') : may(m)));
+  const visible = MENU.filter((m) => (m === 'signature' ? user.is_authorizer : m === 'users' || m === 'settings' || m === 'print_sample' ? user.is_admin : m === 'credit_voucher' ? (user.is_admin || (user.permissions.bill?.can_view && user.permissions.bill?.can_see_money)) : m.startsWith('doc_') ? may('doc') : may(m)));
 
   const current = '/' + pathname.split('/')[1];
   const toggleGroup = (g, hasActive) => setOpenGroups((o) => ({ ...o, [g]: !(o[g] ?? hasActive) }));
   const title = pathname === '/' ? t('nav.home') : t(`nav.${pathname.slice(1)}`) !== `nav.${pathname.slice(1)}` ? t(`nav.${pathname.slice(1)}`) : '';
 
   return (
+    <UserContext.Provider value={user}>
     <div className={`shell${menuOpen ? ' menu-open' : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
@@ -148,12 +152,21 @@ export default function App() {
           </Drop>
           <Drop button={<span className="who"><i className="avatar">{(user.full_name || '?').trim().slice(0, 1).toUpperCase()}</i><span className="who-name">{user.full_name}</span></span>}>
             <div className="drop-name">{user.full_name}<small>{user.is_admin ? 'Admin' : user.username}</small></div>
-            <button type="button" onClick={() => window.print()}>{t('print')}</button>
-            <button type="button" className="out" onClick={() => { setToken(null); setUser(null); }}>{t('signOut')}</button>
+            <button type="button" className="with-ic" onClick={() => window.print()}><Icon name="printer" size={16} /><span>{t('print')}</span></button>
+            <button type="button" className="out with-ic" onClick={() => { setToken(null); setUser(null); }}><Icon name="logout" size={16} /><span>{t('signOut')}</span></button>
           </Drop>
         </header>
         <main className="content">
-          {pathname !== '/' && <div className="page-head"><h2>{title}</h2></div>}
+          {pathname !== '/' && (
+            <div className="page-head">
+              <h2>{title}</h2>
+              <nav className="crumbs" aria-label="breadcrumb">
+                <NavLink to="/">{t('nav.home')}</NavLink><span>›</span>
+                {GROUPS.find(([, ms]) => ms.includes(pathname.slice(1))) && <><span>{t(`grp.${GROUPS.find(([, ms]) => ms.includes(pathname.slice(1)))[0]}`)}</span><span>›</span></>}
+                <strong>{title}</strong>
+              </nav>
+            </div>
+          )}
           <div className={pathname === '/' ? 'page-body home-body' : 'page-body'}>
             <Routes>
               <Route path="/" element={<Home user={user} />} />
@@ -165,8 +178,9 @@ export default function App() {
             </Routes>
           </div>
         </main>
-        <footer className="foot"><span>© {new Date().getFullYear()} {t('appName')}. {t('footRights')}</span></footer>
+        <footer className="foot flex items-center justify-between gap-4 text-sm"><span>© {new Date().getFullYear()} {t('appName')}. {t('footRights')}</span></footer>
       </div>
     </div>
+    </UserContext.Provider>
   );
 }

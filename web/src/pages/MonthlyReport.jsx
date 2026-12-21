@@ -1,9 +1,12 @@
+import { PrintGate } from '../lib/perm.jsx';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Head, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
+import { Inp } from '../components/Inputs.jsx';
+import { useGet } from '../hooks.js';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -13,16 +16,15 @@ export default function MonthlyReport() {
   const { t } = useI18n();
   const co = useCompany();
   const [month, setMonth] = useState(today().slice(0, 7));
-  const [d, setD] = useState(null);
   const [printing, setPrinting] = useState(false);
-  useEffect(() => { api('GET', `/api/monthly-report?month=${month}`).then(setD); }, [month]);
+  const [d] = useGet(`/api/monthly-report?month=${month}`);
   function print() { setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => setPrinting(false), { once: true }); printNow(); }, 150); }
   return (
     <section>
       <div className="toolbar">
-        <input type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
+        <Inp type="month" value={month} onChange={(e) => e.target.value && setMonth(e.target.value)} style={{ maxWidth: 170 }} aria-label={t('exMonth')} />
         <span style={{ flex: 1 }} />
-        <button onClick={print} disabled={!d}>{t('mrPrint')}</button>
+        <PrintGate><button onClick={print} disabled={!d}>{t('mrPrint')}</button></PrintGate>
       </div>
       {d && <MonthlySheet co={co} d={d} />}
       {printing && d && createPortal(<div className="printable print-only"><MonthlySheet co={co} d={d} /></div>, document.body)}

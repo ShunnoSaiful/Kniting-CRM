@@ -37,6 +37,12 @@ const P = {
   bell: 'M18 8a6 6 0 10-12 0c0 7-3 8-3 8h18s-3-1-3-8M10 21h4',
   csv: 'M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h6',
   printer: 'M6 9V3h12v6M6 18H4v-6h16v6h-2M7 14h10v7H7z',
+  edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4',
+  trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6',
+  check: 'M5 12l5 5L20 7',
+  logout: 'M9 4H5v16h4M16 8l4 4-4 4M20 12H9',
+  dot: 'M12 12h.01',
   search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM21 21l-5-5',
 };
 export default function Icon({ name, size = 18 }) {

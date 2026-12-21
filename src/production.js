@@ -102,6 +102,11 @@ async function createEntry(actor, input) {
     if (!m) throw httpError(400, 'that machine does not exist or is switched off');
     const { rows: [job] } = await c.query('SELECT id, job_id, rate::float8 AS rate FROM job WHERE id = $1 AND deleted_at IS NULL', [p.job_id]);
     if (!job) throw httpError(400, 'that Job does not exist');
+    if (input.confirm !== true) {
+      const { rows: [mm] } = await c.query('SELECT mc_no FROM machine WHERE id = $1', [p.machine_id]);
+      const warn = await diaMismatch(mm.mc_no, p.job_id);
+      if (warn) throw httpError(409, warn, { confirm: true, warning: warn });
+    }
     const prev = await previousEntry(c, p.machine_id, p.entry_date, p.shift);
     const changed = prev && String(prev.job_id) !== String(p.job_id) && m.job_change_prompt;
     if (changed && balance === null) {
@@ -223,4 +228,39 @@ async function entriesFor({ machineId, jobId, date, canSeeMoney }) {
   return rows;
 }
 
-module.exports = { listMachines, saveMachine, createEntry, getEntry, updateEntry, deleteEntry, dailyReport, entriesFor, yarnLinesOf };
+
+// Machine numbers come from the Company Profile (Doc module): each profile row has a Serial Number (the machine number) and a
+// DIA. A Job's M/DIA such as 34x24 matches a row whose DIA is "34x24", or whose DIA and Gauge together read 34 and 24.
+const norm = (v) => String(v || '').toLowerCase().replace(/[\s*×]/g, (ch) => (ch === ' ' ? '' : 'x'));
+async function profileMachines() {
+  const { rows } = await pool.query(`SELECT data FROM doc_record WHERE section = 'profile' AND deleted_at IS NULL ORDER BY id`);
+  return rows.map((r) => r.data).filter((d) => d.serial_no);
+}
+function profileMatches(d, mdia) {
+  const m = norm(mdia);
+  if (!m) return false;
+  return norm(d.dia) === m || (d.gauge && norm(`${d.dia}x${d.gauge}`) === m);
+}
+async function machinesForDia(mdia) {
+  return (await profileMachines()).filter((d) => profileMatches(d, mdia)).map((d) => d.serial_no);
+}
+async function machinesForJob(jobId) {
+  const { rows } = await pool.query(`SELECT value FROM job_attribute WHERE job_id = $1 AND kind = 'm_dia' ORDER BY position`, [jobId]);
+  const all = await profileMachines();
+  const out = new Set();
+  for (const r of rows) for (const d of all) if (profileMatches(d, r.value)) out.add(d.serial_no);
+  return { m_dia: rows.map((r) => r.value), machines: [...out] };
+}
+
+// Warns when the machine's DIA (Company Profile) does not fit the Job's M/DIA.
+async function diaMismatch(mcNo, jobPk) {
+  const { rows } = await pool.query(`SELECT value FROM job_attribute WHERE job_id = $1 AND kind = 'm_dia' ORDER BY position`, [jobPk]);
+  if (!rows.length) return null;
+  const mine = (await profileMachines()).filter((d) => String(d.serial_no).toLowerCase() === String(mcNo).toLowerCase());
+  if (!mine.length) return null;
+  if (rows.some((r) => mine.some((d) => profileMatches(d, r.value)))) return null;
+  const mcDia = mine.map((d) => (d.gauge ? `${d.dia}x${d.gauge}` : d.dia)).join(', ');
+  return `Machine ${mcNo} has M/DIA ${mcDia} in the Company Profile, but this Job needs ${rows.map((r) => r.value).join(', ')}.`;
+}
+
+module.exports = { diaMismatch, machinesForDia, machinesForJob, profileMachines, profileMatches, listMachines, saveMachine, createEntry, getEntry, updateEntry, deleteEntry, dailyReport, entriesFor, yarnLinesOf };

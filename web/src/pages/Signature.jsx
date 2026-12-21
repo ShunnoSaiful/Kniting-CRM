@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import SignatureImage from '../components/SignatureImage.jsx';
+import { Inp } from '../components/Inputs.jsx';
 
 // For authorizers: upload or replace your own signature picture. It prints above "Authorised By" on challans you approve.
 export default function Signature({ user }) {
@@ -35,7 +36,7 @@ export default function Signature({ user }) {
       <p>{t('sigHelp')}</p>
       <div className="sig-box">{has ? <SignatureImage userId={user.id} version={version} /> : <span className="muted">{t('noSignature')}</span>}</div>
       <div className="toolbar">
-        <label className="file-btn">{has ? t('sigReplace') : t('sigChoose')}<input type="file" accept="image/png,image/jpeg" onChange={pick} hidden /></label>
+        <label className="file-btn">{has ? t('sigReplace') : t('sigChoose')}<Inp type="file" accept="image/png,image/jpeg" onChange={pick} hidden /></label>
         {has && <button type="button" className="secondary" onClick={remove}>{t('sigRemove')}</button>}
       </div>
       {msg && <p role="status">{msg}</p>}

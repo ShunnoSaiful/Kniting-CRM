@@ -1,3 +1,5 @@
+import { queryClient } from './queryClient.js';
+
 // Thin wrapper over fetch. The token lives in sessionStorage, so closing the tab signs the user out.
 export class ApiError extends Error {
   constructor(status, body) { super(body?.error || 'error'); this.status = status; this.body = body; }
@@ -15,6 +17,7 @@ export async function api(method, path, body) {
   const text = await res.text();
   const data = text ? JSON.parse(text) : null;
   if (!res.ok) throw new ApiError(res.status, data);
+  if (method !== 'GET') queryClient.invalidateQueries();
   return data;
 }
 

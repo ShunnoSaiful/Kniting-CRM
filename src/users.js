@@ -19,7 +19,7 @@ async function getUser(id) {
   const { rows } = await pool.query(
     'SELECT id, username, full_name, email, language, label, is_admin, active, is_authorizer, (signature_image IS NOT NULL) AS has_signature FROM app_user WHERE id = $1 AND deleted_at IS NULL', [id]);
   if (!rows[0]) throw httpError(404, 'user not found');
-  const perms = await pool.query('SELECT module, can_view, can_create, can_see_money FROM user_permission WHERE user_id = $1 ORDER BY module', [id]);
+  const perms = await pool.query('SELECT module, can_view, can_create, can_edit, can_print, can_see_money FROM user_permission WHERE user_id = $1 ORDER BY module', [id]);
   return { ...rows[0], permissions: perms.rows };
 }
 
