@@ -8,6 +8,7 @@ import Field from '../components/Field.jsx';
 import { Head, useCompany } from '../components/Documents.jsx';
 import { Inp, Txt } from '../components/Inputs.jsx';
 import PartyPicker from '../components/PartyPicker.jsx';
+import { LcForm, LcSet, downloadLcPdf } from './LcSet.jsx';
 import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
@@ -38,7 +39,7 @@ async function openFile(path, andPrint) {
 
 // ---- Profile, Price Quotation, Notice: same page, different fields.
 const SECTIONS = {
-  profile: { create: 'dcCreateProfile', fields: [['serial_no', 'dcSerial'], ['machine_type', 'dcMachine'], ['lycra', 'dcLycra'], ['dia', 'dcDia'], ['gauge', 'dcGauge'], ['feeder', 'dcFeeder'], ['capacity', 'dcCapacity'], ['brand', 'dcBrand'], ['name', 'dcName'], ['position', 'dcPosition'], ['contact', 'dcContact']] },
+  profile: { create: 'dcCreateProfile', fields: [['serial_no', 'dcSerial'], ['machine_type', 'dcMachine'], ['fabric_type', 'dcFabricType'], ['qty', 'dcQty'], ['lycra', 'dcLycra'], ['dia', 'dcDia'], ['gauge', 'dcGauge'], ['feeder', 'dcFeeder'], ['capacity', 'dcCapacity'], ['brand', 'dcBrand'], ['name', 'dcName'], ['position', 'dcPosition'], ['contact', 'dcContact']] },
   quotation: { create: 'dcCreateNew', fields: [['serial_no', 'dcSerial'], ['category', 'dcCategory'], ['description', 'dcDescription'], ['gauge', 'dcGauge'], ['yarn_category', 'dcYarnCat'], ['yarn_sub_category', 'dcYarnSub'], ['remarks', 'remarks'], ['price', 'dcPrice']] },
   notice: { create: 'dcCreateNotice', fields: [['description', 'dcDescription']], date: true },
 };
@@ -83,6 +84,7 @@ export function RecordPage({ section, user }) {
   );
 }
 
+const MACH = [['serial_no', 'dcSerial'], ['machine_type', 'dcMachine'], ['fabric_type', 'dcFabricType'], ['qty', 'dcQty'], ['lycra', 'dcLycra'], ['dia', 'dcDia'], ['gauge', 'dcGauge'], ['feeder', 'dcFeeder'], ['capacity', 'dcCapacity'], ['brand', 'dcBrand']];
 function RecordForm({ section, id, onClose, onSaved }) {
   const { t } = useI18n();
   const spec = SECTIONS[section];
@@ -90,6 +92,8 @@ function RecordForm({ section, id, onClose, onSaved }) {
   const [error, setError] = useState('');
   useEffect(() => { if (id) api('GET', `/api/doc/records/${section}/${id}`).then((r) => setF({ ...r.data, doc_date: r.doc_date ? day(r.doc_date) : today() })); }, [id, section]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const machines = f.machines && f.machines.length ? f.machines : [Object.fromEntries(MACH.map(([k]) => [k, f[k]]))];
+  const setMachine = (i, k) => (e) => setF({ ...f, machines: machines.map((m, x) => (x === i ? { ...m, [k]: e.target.value } : m)) });
   async function save(e) {
     e.preventDefault(); setError('');
     try { if (id) await api('PUT', `/api/doc/records/${section}/${id}`, f); else await api('POST', `/api/doc/records/${section}`, f); onSaved(); }
@@ -100,10 +104,21 @@ function RecordForm({ section, id, onClose, onSaved }) {
       <form onSubmit={save} className="job-form">
         <div className="grid3">
           {spec.date && <Field label={t('date')} type="date" value={f.doc_date || ''} onChange={set('doc_date')} required />}
-          {spec.fields.map(([k, l]) => (k === 'description' && section === 'notice'
+          {spec.fields.filter(([k]) => section !== 'profile' || ['name', 'position', 'contact'].includes(k)).map(([k, l]) => (k === 'description' && section === 'notice'
             ? <label key={k} style={{ gridColumn: '1 / -1' }}>{t(l)}<Txt rows="6" value={f[k] || ''} onChange={set(k)} required /></label>
             : <Field key={k} label={t(l)} value={f[k] || ''} onChange={set(k)} />))}
         </div>
+        {section === 'profile' && (
+          <div className="people-box">
+            {machines.map((m, i) => (
+              <div className="grid4" key={i}>
+                {MACH.map(([k, l]) => <Field key={k} label={t(l)} value={m[k] || ''} onChange={setMachine(i, k)} />)}
+                {machines.length > 1 && <button type="button" className="link danger" onClick={() => setF({ ...f, machines: machines.filter((_, x) => x !== i) })} aria-label={`remove ${i + 1}`}>×</button>}
+              </div>
+            ))}
+            <button type="button" className="secondary" onClick={() => setF({ ...f, machines: [...machines, {}] })}>+ {t('dcSerial')}</button>
+          </div>
+        )}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>
       </form>
@@ -126,7 +141,8 @@ function RecordView({ section, id, co, print, onClose }) {
       <div className="toolbar"><PrintGate><button onClick={doPrint}>{section === 'quotation' ? t('dcPrintList') : t('print')}</button></PrintGate></div>
       <dl className="view-list">
         {section === 'notice' && <><dt>{t('date')}</dt><dd>{day(r.doc_date)}</dd></>}
-        {SECTIONS[section].fields.map(([k, l]) => <Fragment key={k}><dt>{t(l)}</dt><dd>{r.data[k]}</dd></Fragment>)}
+        {SECTIONS[section].fields.filter(([k]) => section !== 'profile' || ['name', 'position', 'contact'].includes(k)).map(([k, l]) => <Fragment key={k}><dt>{t(l)}</dt><dd>{r.data[k]}</dd></Fragment>)}
+        {section === 'profile' && (r.data.machines || []).map((m, i) => <Fragment key={`m${i}`}><dt>{i + 1}. {t('dcSerial')} {m.serial_no}</dt><dd>{[m.machine_type, m.fabric_type, m.lycra, m.dia && `${t('dcDia')} ${m.dia}`, m.gauge, m.feeder, m.capacity, m.brand, m.qty].filter(Boolean).join(' · ')}</dd></Fragment>)}
         <dt>{t('dcBy')}</dt><dd>{r.created_by_name}</dd><dt>{t('dcCreated')}</dt><dd>{day(r.created_at)}</dd>
       </dl>
     </Modal>
@@ -161,16 +177,42 @@ function NoticeSheet({ co, r }) {
 }
 
 function ProfileSheet({ co, d }) {
-  const { t } = useI18n();
+  const { lang } = useI18n();
+  const L = (en, bn) => (lang === 'bn' ? bn : en);
+  const list = d.machines && d.machines.length ? d.machines : [d];
+  // Rows that follow each other with the same value are drawn as one tall cell, like the client's printed profile.
+  const run = (key) => list.map((m, i) => (i > 0 && key(list[i - 1]) === key(m) ? 0 : list.slice(i).findIndex((x) => key(x) !== key(m)) === -1 ? list.length - i : list.slice(i).findIndex((x) => key(x) !== key(m))));
+  const grp = (m) => `${m.machine_type || ''}|${m.fabric_type || ''}|${m.lycra || ''}`;
+  const gaugeKey = (m) => `${grp(m)}|${m.gauge || ''}`;
+  const rg = run(grp), rgauge = run(gaugeKey), rb = run((m) => m.brand || '');
+  const total = list.reduce((s, m) => s + (parseFloat(m.qty) || 0), 0);
+  const inch = (v) => (/^\d+(\.\d+)?$/.test(String(v || '').trim()) ? `${String(v).trim()}"` : v);
   return (
-    <article className="doc">
+    <article className="doc q-sheet">
       <Head co={co} bank={false} />
-      <h2 style={{ textAlign: 'center', margin: '8mm 0 4mm' }}>{t('nav.doc_profile')}</h2>
-      <table>
+      <table className="mp">
+        <thead>
+          <tr><th colSpan={10} className="mp-title">{L('Circular Knitting', 'সার্কুলার নিটিং')}<br />{L('Machine Profile', 'মেশিন প্রোফাইল')}</th></tr>
+          <tr><th>{L('Sl', 'ক্র.')}</th><th>{L('Machine Type', 'মেশিনের ধরন')}</th><th>{L('TYPE of Fabric', 'কাপড়ের ধরন')}</th><th>{L('LYCRA', 'লাইক্রা')}</th><th>{L('Dia', 'ডায়া')}</th><th>{L('Gauge', 'গেজ')}</th><th>{L('Feeder', 'ফিডার')}</th><th>{L('Approximate Production Capacity', 'আনুমানিক উৎপাদন ক্ষমতা')}</th><th>{L('Brand', 'ব্র্যান্ড')}</th><th>{L('QTY', 'পরিমাণ')}</th></tr>
+        </thead>
         <tbody>
-          {SECTIONS.profile.fields.map(([k, l]) => <tr key={k}><th style={{ width: '38%' }}>{t(l)}</th><td>{d[k]}</td></tr>)}
+          {list.map((m, i) => (
+            <tr key={i}>
+              <td className="c">{i + 1}</td>
+              {rg[i] > 0 && <><td className="c big" rowSpan={rg[i]}>{m.machine_type}</td><td className="c" rowSpan={rg[i]}>{m.fabric_type}</td><td className="c" rowSpan={rg[i]}>{m.lycra}</td></>}
+              <td className="c">{inch(m.dia)}</td>
+              {rgauge[i] > 0 && <td className="c" rowSpan={rgauge[i]}>{m.gauge}</td>}
+              <td className="c">{m.feeder}</td><td className="c">{m.capacity}</td>
+              {rb[i] > 0 && <td className="c big" rowSpan={rb[i]}>{m.brand}</td>}
+              <td className="c">{m.qty}</td>
+            </tr>
+          ))}
         </tbody>
       </table>
+      <div className="mp-foot">
+        <div className="mp-person">{[d.name, d.position, d.contact && `${L('Cell', 'ফোন')}: ${d.contact}`].filter(Boolean).map((x, i) => <div key={i}>{x}</div>)}</div>
+        <table className="mp-total"><tbody><tr><td>{L('TOTAL', 'মোট')}</td><td>{total ? `${total} ${L('Sets', 'সেট')}` : ''}</td></tr></tbody></table>
+      </div>
     </article>
   );
 }
@@ -197,17 +239,17 @@ function QuotationSheet({ co, rows }) {
   return (
     <article className="doc">
       <Head co={co} bank={false} />
-      <h2 style={{ textAlign: 'center', margin: '4mm 0' }}>{L('Knitting Charge of Knit Fabrics for Sub-Contract', 'সাব-কন্ট্রাক্ট নিটিং চার্জ')}</h2>
-      <table>
+      <table className="mp qt">
         <thead>
-          <tr><th rowSpan="2">{L('S/No', 'ক্র.')}</th><th rowSpan="2">{L('Description', 'বিবরণ')}</th><th rowSpan="2">{L('Gauge', 'গেজ')}</th>
-            {groups.map((g, i) => <th key={i} colSpan={g.span} style={{ textAlign: 'center' }}>{g.cat}</th>)}<th rowSpan="2">{L('Remark', 'মন্তব্য')}</th></tr>
-          <tr>{cols.map((c) => <th key={c.k} style={{ textAlign: 'center' }}>{c.sub}</th>)}</tr>
+          <tr><th colSpan={cols.length + 4} className="mp-title">{L('Knitting Charge of Knit Fabrics for Sub-Contract', 'সাব-কন্ট্রাক্ট নিটিং চার্জ')}</th></tr>
+          <tr><th rowSpan="2">{L('S/No', 'ক্র.')}</th><th rowSpan="2" style={{ textAlign: 'left' }}>{L('Description', 'বিবরণ')}</th><th rowSpan="2" />
+            <th colSpan={cols.length} style={{ textAlign: 'left' }}>{L('Rate Per KG ( Bangladeshi Taka)', 'প্রতি কেজি রেট (টাকা)')}</th><th rowSpan="2">{L('Remarks', 'মন্তব্য')}</th></tr>
+          <tr>{cols.map((c) => <th key={c.k}>{[c.cat, c.sub].filter(Boolean).join(' ')}</th>)}</tr>
         </thead>
         <tbody>
           {cats.map((cat) => (
             <Fragment key={cat.name}>
-              <tr><th colSpan={cols.length + 4}>{L('Knitting Charge of', 'নিটিং চার্জ:')} {cat.name}</th></tr>
+              <tr className="qt-cat"><td /><td colSpan={2} style={{ textAlign: 'left' }}><b>{L('Knitting Charge of', 'নিটিং চার্জ:')} {cat.name}</b></td><td colSpan={cols.length + 1}>{L('Gauge', 'গেজ')}</td></tr>
               {cat.items.map((it) => (
                 <tr key={it.key}><td>{it.serial_no}</td><td>{it.description}</td><td>{it.gauge}</td>
                   {cols.map((c) => <td key={c.k} className="num">{it.prices[c.k] || ''}</td>)}<td>{it.remarks}</td></tr>
@@ -277,6 +319,9 @@ function UploadForm({ url, accept, extra = [], base = {}, onClose, onSaved }) {
 }
 
 // ---- LC Document & PI: a folder per party
+const MAT = (t, r) => (r.maturity_status === 'pending' ? <span className="badge wait">{t('lcPending')}</span> : r.maturity_status === 'matured' ? <span className="badge ok">{t('lcMatured')}</span> : '');
+const LC_DATES = (t) => [{ key: 'lc_open_date', label: t('lcOpen') }, { key: 'lc_acceptance_date', label: t('lcAccept') }, { key: 'maturity_date', label: t('lcMaturity') }, { key: 'maturity_status', label: t('status'), render: (r) => MAT(t, r) }];
+
 export function LcPage({ user }) {
   const { t, lang } = useI18n();
   const [folders, setFolders] = useState([]);
@@ -329,12 +374,12 @@ export function LcPage({ user }) {
       )}
       {tab === 'lc' && (
         <DataTable
-          columns={[{ key: 'party_name', label: t('party') }, { key: 'description', label: t('dcDescription') }, { key: 'buyer', label: t('buyer') }, { key: 'order_no', label: t('order') }, { key: 'fabric_type', label: 'F/T' }, { key: 'created_at', label: t('dcCreated') }]}
+          columns={[{ key: 'party_name', label: t('party') }, { key: 'lc_no', label: 'LC No' }, { key: 'challan_no', label: t('dcChallan') }, { key: 'pi_no', label: 'PI' }, { key: 'buyer', label: t('buyer') }, { key: 'order_no', label: t('order') }, { key: 'fabric_type', label: 'F/T' }, ...LC_DATES(t)]}
           rows={allLc}
           rowActions={(r) => (
             <>
-              <button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, false)}>{t('view')}</button>
-              <PrintGate><button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, true)}>{t('print')}</button></PrintGate>
+              <button className="link" onClick={() => open(r.party_id, r.party_name)}>{t('view')}</button>
+              <button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, false)}>{t('dcLcPdf')}</button>
             </>
           )}
         />
@@ -354,24 +399,64 @@ function PickParty({ onClose, onPick }) {
   );
 }
 
-// A folder is a party: making one adds the party, which then shows up everywhere else too.
+// A folder is made on purpose: pick an existing party, or type a new one (which also adds the party).
 function NewFolder({ onClose, onMade }) {
   const { t } = useI18n();
+  const [pick, setPick] = useState(null);
   const [f, setF] = useState({ name_en: '', name_bn: '' });
   const [error, setError] = useState('');
   async function save(e) {
     e.preventDefault(); setError('');
-    try { const r = await api('POST', '/api/parties', { ...f, confirm: true }); onMade({ id: r.party.id, name_en: r.party.name_en, name_bn: r.party.name_bn }); }
-    catch (err) { setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError')); }
+    try {
+      let p = pick;
+      if (!p) {
+        if (!f.name_en.trim()) return setError(t('pickParty'));
+        const r = await api('POST', '/api/parties', { ...f, confirm: true });
+        p = { id: r.party.id, name_en: r.party.name_en, name_bn: r.party.name_bn };
+      }
+      await api('POST', '/api/doc/folders', { party_id: p.id });
+      onMade({ id: p.id, name_en: p.name_en, name_bn: p.name_bn || '' });
+    } catch (err) { setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError')); }
   }
   return (
     <Modal title={t('dcCreateFolder')} onClose={onClose}>
       <form onSubmit={save}>
-        <Inp label={`${t('party')} (English)`} value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} required />
-        <Inp label={`${t('party')} (বাংলা)`} value={f.name_bn} onChange={(e) => setF({ ...f, name_bn: e.target.value })} />
+        <PartyPicker label={t('party')} value={pick?.id || null} valueLabel={pick?.name_en || ''} onChange={(id, name) => setPick(id ? { id, name_en: name } : null)} />
+        {!pick && <>
+          <p className="muted">{t('dcNewPartyHint')}</p>
+          <Inp label={`${t('party')} (English)`} value={f.name_en} onChange={(e) => setF({ ...f, name_en: e.target.value })} />
+          <Inp label={`${t('party')} (বাংলা)`} value={f.name_bn} onChange={(e) => setF({ ...f, name_bn: e.target.value })} />
+        </>}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>
       </form>
+    </Modal>
+  );
+}
+
+function LcView({ id, co, print, onClose }) {
+  const { t } = useI18n();
+  const [lc, setLc] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { api('GET', `/api/doc/lc/${id}`).then(setLc); }, [id]);
+  const downloadWord = async () => {
+    setBusy(true);
+    try {
+      const r = await fetch(`/api/doc/lc/${id}/docx`, { headers: { Authorization: `Bearer ${getToken()}` } });
+      if (!r.ok) throw new Error('docx');
+      const url = URL.createObjectURL(await r.blob());
+      const a = document.createElement('a'); a.href = url; a.download = `LC-${lc.data.lc_no || id}.docx`; a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+    } finally { setBusy(false); }
+  };
+  const download = async () => {
+    setBusy(true);
+    try { await downloadLcPdf(document.querySelector('.lc-preview'), id, `LC-${lc.data.lc_no || id}`); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title={t('dcViewDoc')} onClose={onClose} wide>
+      {lc && <div className="lc-preview"><LcSet co={co} lc={lc} /></div>}
+      <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button>{lc && <PrintGate><button type="button" className="secondary" disabled={busy} onClick={downloadWord}>{busy ? '…' : t('dcDownloadWord')}</button><button type="button" className="secondary" disabled={busy} onClick={download}>{busy ? '…' : t('dcDownloadPdf')}</button><button type="button" onClick={() => print(<LcSet co={co} lc={lc} />)}>{t('print')}</button></PrintGate>}</div>
     </Modal>
   );
 }
@@ -386,6 +471,16 @@ function PartyFolder({ party, user, onBack, start }) {
   const co = useCompany();
   const load = () => { api('GET', `/api/doc/pi?party_id=${party.id}`).then(setPis); api('GET', `/api/doc/lc?party_id=${party.id}`).then(setLcs); };
   useEffect(() => { load(); }, [party.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const printLc = async (id) => print(<LcSet co={co} lc={await api('GET', `/api/doc/lc/${id}`)} />);
+  const lcActions = (r) => (
+    <>
+      <button className="link" onClick={() => setDialog({ type: 'lcview', id: r.id })}>{t('dcViewDoc')}</button>
+      <PrintGate><button className="link" onClick={() => printLc(r.id)}>{t('print')}</button></PrintGate>
+      <button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, false)}>{t('dcLcPdf')}</button>
+      {canDo(user, 'doc', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'lc', id: r.id })}>{t('edit')}</button>}
+      {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', url: `/api/doc/lc/${r.id}`, name: r.description })}>{t('delete')}</button>}
+    </>
+  );
   const printPi = async (id) => print(<PiSheet co={co} pi={await api('GET', `/api/doc/pi/${id}`)} />);
   return (
     <section>
@@ -417,21 +512,16 @@ function PartyFolder({ party, user, onBack, start }) {
         <>
           <p className="muted">{t('dcLcNote')}</p>
           <DataTable
-            columns={[{ key: 'description', label: t('dcDescription') }, { key: 'buyer', label: t('buyer') }, { key: 'order_no', label: t('order') }, { key: 'fabric_type', label: 'F/T' }, { key: 'created_at', label: t('dcCreated'), render: (r) => day(r.created_at) }, { key: 'created_by_name', label: t('dcBy') }]}
+            columns={[{ key: 'lc_no', label: 'LC No' }, { key: 'challan_no', label: t('dcChallan') }, { key: 'pi_no', label: 'PI' }, { key: 'buyer', label: t('buyer') }, { key: 'order_no', label: t('order') }, { key: 'fabric_type', label: 'F/T' }, ...LC_DATES(t), { key: 'created_by_name', label: t('dcBy') }]}
             rows={lcs}
-            rowActions={(r) => (
-              <>
-                <button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, false)}>{t('view')}</button>
-                <PrintGate><button className="link" onClick={() => openFile(`/api/doc/lc/${r.id}/content`, true)}>{t('print')}</button></PrintGate>
-                {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', url: `/api/doc/lc/${r.id}`, name: r.description })}>{t('delete')}</button>}
-              </>
-            )}
+            rowActions={(r) => lcActions(r)}
           />
         </>
       )}
       {dialog?.type === 'pi' && <PiForm party={party} id={dialog.id} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); setTab('pi'); load(); }} />}
       {dialog?.type === 'piview' && <PiView id={dialog.id} co={co} print={print} onClose={() => setDialog(null)} />}
-      {dialog?.type === 'lc' && <UploadForm url="/api/doc/lc" accept="application/pdf" base={{ party_id: party.id }} extra={[['m_dia', 'dcMDia'], ['f_dia', 'dcFDia'], ['fabric_type', 'dcFT'], ['buyer', 'buyer'], ['order_no', 'order']]} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); setTab('lc'); load(); }} />}
+      {dialog?.type === 'lc' && <LcForm party={party} id={dialog.id} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); load(); }} />}
+      {dialog?.type === 'lcview' && <LcView id={dialog.id} co={co} print={print} onClose={() => setDialog(null)} />}
       {dialog?.type === 'delete' && <RemoveDialog url={dialog.url} name={dialog.name} onClose={() => setDialog(null)} onDone={() => { setDialog(null); load(); }} />}
       {layer}
     </section>

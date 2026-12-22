@@ -13,11 +13,15 @@ import { ChallanSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
 import { Inp } from '../components/Inputs.jsx';
 import { canDo, PrintGate } from '../lib/perm.jsx';
+import { useSearchParams } from 'react-router-dom';
+import ApproveItems, { StatusBadge } from '../components/ApproveItems.jsx';
 
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
 const ddmmyy = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}`; };
-const BLANK = () => ({ job: null, bag_ctn: '', program_qty: '', delivery_qty: '' });
+const BLANK = () => ({ job: null, yarn_key: '', bag_ctn: '', delivery_qty: '' });
+const yarnKey = (y) => [y.count, y.brand, y.lot].map((x) => x || '').join('|');
+const yarnText = (y) => [y.count, y.brand, y.lot].filter(Boolean).join(' · ');
 
 // One screen for both Yarn Delivery and Yarn Return: same form, same rules, different title and URL.
 export default function ChallanPage({ kind, user }) {
@@ -28,6 +32,8 @@ export default function ChallanPage({ kind, user }) {
   const [dialog, setDialog] = useState(null);
   const canCreate = user.is_admin || user.permissions[kind]?.can_create;
   const done = () => { setDialog(null); load(); };
+  const [sp, setSp] = useSearchParams();
+  useEffect(() => { const o = sp.get('open'); if (o) { setDialog({ type: 'view', id: Number(o) }); setSp({}, { replace: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section>
       <div className="toolbar">
@@ -46,13 +52,14 @@ export default function ChallanPage({ kind, user }) {
             ? [{ key: 'yarn_count', label: t('yCount') }, { key: 'yarn_brand', label: t('yBrand') }, { key: 'yarn_lot', label: t('yLot') }]
             : [{ key: 'fabric_type', label: 'F/T' }, { key: 'vehicle_no', label: t('vehicle') }]),
           { key: 'total_qty', label: t('qtyKg'), num: true, render: (r) => kg(r.total_qty) },
-          { key: 'approved', label: t('status'), render: (r) => (r.approved ? <span className="badge ok">{t('approvedBy')} {r.approved_by_name}</span> : <span className="badge wait">{t('waiting')}</span>) },
+          { key: 'approved', label: t('status'), render: (r) => <StatusBadge r={r} /> },
         ]}
         rows={rows}
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
             <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>
+            <ApproveItems user={user} apiBase={api_} row={r} onDone={load} />
             {canDo(user, kind, 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>
@@ -75,6 +82,12 @@ function Form({ kind, api_, id, onClose, onSaved }) {
   const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
   const setLine = (i, patch) => setLines(lines.map((l, x) => (x === i ? { ...l, ...patch } : l)));
+  // Choosing a Job first is fine: for Yarn Return the party follows the Job, and its yarn is picked from the Job's own yarn lines.
+  const pickJob = (i, job) => {
+    const one = job?.yarn?.length === 1 ? yarnKey(job.yarn[0]) : '';
+    setLine(i, { job, yarn_key: one });
+    if (job && !form.party_id && kind !== 'yarn_delivery') setForm((f) => ({ ...f, party_id: job.party_id, party_label: job.party_name_en || f.party_label }));
+  };
 
   useEffect(() => {
     if (id) return;
@@ -86,7 +99,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
     api('GET', `${api_}/${id}`).then(({ challan: c }) => {
       setChallanNo(c.challan_no || '');
       setForm({ doc_date: c.doc_date, party_id: c.party_id, party_label: c.party_name_en, vehicle_no: c.vehicle_no ?? '', received_by: c.received_by ?? '', receiver_contact: c.receiver_contact ?? '', remarks: c.remarks ?? '' });
-      setLines(c.lines.map((l) => ({ job: { id: l.job_id, job_id: l.job_code, buyer: l.buyer, order_no: l.order_no, program_no: l.program_no, fabric_type: l.fabric_type, yarn: l.yarn, attributes: l.attributes }, bag_ctn: l.bag_ctn ?? '', program_qty: l.program_qty ?? '', delivery_qty: l.delivery_qty })));
+      setLines(c.lines.map((l) => ({ job: { id: l.job_id, job_id: l.job_code, buyer: l.buyer, order_no: l.order_no, program_no: l.program_no, fabric_type: l.fabric_type, yarn: l.yarn, attributes: l.attributes }, yarn_key: l.yarn_count || l.yarn_brand || l.yarn_lot ? yarnKey({ count: l.yarn_count, brand: l.yarn_brand, lot: l.yarn_lot }) : '', bag_ctn: l.bag_ctn ?? '', delivery_qty: l.delivery_qty })));
     });
   }, [id, api_]);
 
@@ -96,7 +109,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
     if (!form.party_id) return setError(t('pickParty'));
     setError(''); setBusy(true);
     const { party_label, ...rest } = form;
-    const body = { ...rest, confirm, lines: lines.map((l) => ({ job_id: l.job?.id, bag_ctn: l.bag_ctn, program_qty: l.program_qty, delivery_qty: l.delivery_qty })) };
+    const body = { ...rest, confirm, lines: lines.map((l) => { const [yarn_count, yarn_brand, yarn_lot] = (l.yarn_key || '||').split('|'); return { job_id: l.job?.id, yarn_count, yarn_brand, yarn_lot, bag_ctn: l.bag_ctn, delivery_qty: l.delivery_qty }; }) };
     try {
       if (id) await api('PUT', `${api_}/${id}`, body); else await api('POST', api_, body);
       onSaved();
@@ -122,14 +135,20 @@ function Form({ kind, api_, id, onClose, onSaved }) {
         </div>
         <div className="lines-box tall">
           <table className="lines">
-            <thead><tr><th style={{ width: '18%' }}>Job ID</th><th>{t('details')}</th><th>Bag/CTN</th><th className="num">{t('programQty')}</th><th className="num">{t('qtyKg')}</th><th /></tr></thead>
+            <thead><tr><th style={{ width: '16%' }}>Job ID</th><th>{t('details')}</th><th>{t('yCount')} / {t('yBrand')} / {t('yLot')}</th><th>Bag/CTN</th><th className="num">{t('qtyKg')}</th><th /></tr></thead>
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
-                  <td><JobPicker partyId={kind === 'yarn_delivery' ? null : form.party_id} anyParty={kind === 'yarn_delivery'} value={l.job} label={`job ${i + 1}`} onChange={(job) => setLine(i, { job })} /></td>
+                  <td>{l.job
+                    ? <div className="job-fixed"><strong>{l.job.job_id}</strong><button type="button" className="link" onClick={() => setLine(i, { job: null, yarn_key: '' })} aria-label={`change job ${i + 1}`}>✎</button></div>
+                    : <JobPicker partyId={kind === 'yarn_delivery' ? null : form.party_id} anyParty label={`job ${i + 1}`} onChange={(job) => pickJob(i, job)} />}</td>
                   <td className="job-info"><JobInfo job={l.job} /></td>
+                  <td>{l.job ? (
+                    <select value={l.yarn_key} onChange={(e) => setLine(i, { yarn_key: e.target.value })} aria-label={`yarn ${i + 1}`}>
+                      <option value="">—</option>
+                      {(l.job.yarn || []).map((y) => <option key={yarnKey(y)} value={yarnKey(y)}>{yarnText(y)}</option>)}
+                    </select>) : <span className="muted">—</span>}</td>
                   <td><Inp value={l.bag_ctn} onChange={(e) => setLine(i, { bag_ctn: e.target.value })} aria-label={`bag ${i + 1}`} /></td>
-                  <td><Inp type="number" min="0" step="0.001" className="num" value={l.program_qty} onChange={(e) => setLine(i, { program_qty: e.target.value })} aria-label={`program ${i + 1}`} /></td>
                   <td><Inp type="number" min="0" step="0.001" className="num" value={l.delivery_qty} onChange={(e) => setLine(i, { delivery_qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
                   <td className="x">{lines.length > 1 && <button type="button" className="link danger" onClick={() => setLines(lines.filter((_, x) => x !== i))} aria-label={`remove ${i + 1}`}>×</button>}</td>
                 </tr>
@@ -201,12 +220,12 @@ function View({ kind, api_, id, user, onClose }) {
         <p><strong>{t('date')}:</strong> {c.doc_date}</p>
         <p><strong>{t('vehicle')}:</strong> {c.vehicle_no}</p>
         <table>
-          <thead><tr><th>Job ID</th><th>{t('details')}</th><th>Bag/CTN</th><th className="num">{t('programQty')}</th><th className="num">{t('qtyKg')}</th></tr></thead>
+          <thead><tr><th>Job ID</th><th>{t('details')}</th><th>Bag/CTN</th><th className="num">{t('qtyKg')}</th></tr></thead>
           <tbody>{c.lines.map((l) => (
             <tr key={l.job_id}><td>{l.job_code}</td><td>{[l.buyer, l.order_no].filter(Boolean).join(' · ')}<br /><span className="muted">{l.yarn.map((y) => [y.count, y.brand, y.lot].filter(Boolean).join(' ')).join(' + ')}</span></td>
-              <td>{l.bag_ctn}</td><td className="num">{l.program_qty ?? ''}</td><td className="num">{kg(l.delivery_qty)}</td></tr>
+              <td>{l.bag_ctn}</td><td className="num">{kg(l.delivery_qty)}</td></tr>
           ))}</tbody>
-          <tfoot><tr><td colSpan={4}>{t('total')}</td><td className="num"><strong>{kg(c.total_qty)}</strong></td></tr></tfoot>
+          <tfoot><tr><td colSpan={3}>{t('total')}</td><td className="num"><strong>{kg(c.total_qty)}</strong></td></tr></tfoot>
         </table>
       </div>
       <p className="approval-line">

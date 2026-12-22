@@ -10,7 +10,7 @@ const ddmmyy = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${
 // Yarn & Fabrics Stat: every Yarn Received line, Yarn Return and Fabrics Delivery by Job, in the client's column order.
 // Filters: Job ID, Party, Buyer, Order, Program. Actions: Print Report and Data Export (CSV that opens in Excel).
 const COLS = [
-  ['Date', (r) => ddmmyy(r.date)], ['Job Id', (r) => r.job_code], ['Party', (r) => r.party_name_en], ['CH/NO.', (r) => r.ch_no], ['BUYER', (r) => r.buyer], ['ORDER/NO', (r) => r.order_no],
+  ['Date', (r) => ddmmyy(r.date)], ['Job Id', (r) => r.job_code], ['Party', (r) => String(r.party_name_en || '').trim().split(/\s+/)[0]], ['CH/NO.', (r) => r.ch_no], ['BUYER', (r) => r.buyer], ['ORDER/NO', (r) => r.order_no],
   ['COUNT/BRAND', (r) => r.count_brand], ['LOT', (r) => r.lot], ['F/TYPE', (r) => r.fabric_type], ['MC/DIA', (r) => r.m_dia], ['F/DIA', (r) => r.f_dia], ['GSM', (r) => r.gsm],
   ['SL', (r) => r.sl], ['Color', (r) => r.color], ['BAG/ROLL', (r) => r.bag_roll],
   ['Y/RECVD', (r) => kg(r.recvd), true], ['TOTAL R', (r) => kg(r.total_r), true], ['RETURN', (r) => kg(r.ret), true], ['DELIVERY', (r) => kg(r.delivery), true],
@@ -48,10 +48,10 @@ export default function Stat() {
       </div>
       <div className="wide-scroll">
         <table className="stat-table">
-          <thead><tr>{COLS.map(([h, , num]) => <th key={h} className={num ? 'num' : undefined}>{h}</th>)}</tr></thead>
+          <thead><tr>{COLS.map(([h, , num]) => <th key={h} className={[num && 'num', h === 'Party' && 'col-party'].filter(Boolean).join(' ') || undefined}>{h}</th>)}</tr></thead>
           <tbody>
             {rows && rows.map((r, i) => (
-              <tr key={i} className={r.extra !== undefined ? 'job-end' : ''}>{COLS.map(([h, get, num]) => <td key={h} className={num ? 'num' : undefined}>{h === 'BALANCE' ? <strong>{get(r)}</strong> : get(r)}</td>)}</tr>
+              <tr key={i} className={r.extra !== undefined ? 'job-end' : ''}>{COLS.map(([h, get, num]) => <td key={h} className={[num && 'num', h === 'Party' && 'col-party'].filter(Boolean).join(' ') || undefined}>{h === 'BALANCE' ? <strong>{get(r)}</strong> : get(r)}</td>)}</tr>
             ))}
             {rows && !rows.length && <tr><td colSpan={COLS.length} className="muted">{t('noRows')}</td></tr>}
           </tbody>

@@ -7,6 +7,8 @@ import Modal from '../components/Modal.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Field from '../components/Field.jsx';
 import PartyPicker from '../components/PartyPicker.jsx';
+import { useSearchParams } from 'react-router-dom';
+import ApproveItems, { StatusBadge } from '../components/ApproveItems.jsx';
 import JobPicker from '../components/JobPicker.jsx';
 import JobInfo from '../components/JobInfo.jsx';
 import { ChallanSheet, useCompany } from '../components/Documents.jsx';
@@ -37,6 +39,8 @@ export default function FabricsPage({ kind, user }) {
     catch (err) { setRowError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError')); }
   }
   const done = () => { setDialog(null); load(); };
+  const [sp, setSp] = useSearchParams();
+  useEffect(() => { const o = sp.get('open'); if (o) { setDialog({ type: 'view', id: Number(o) }); setSp({}, { replace: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <section>
       <div className="toolbar">
@@ -48,14 +52,14 @@ export default function FabricsPage({ kind, user }) {
         columns={[
           { key: 'no', label: outgoing ? t('challanNo') : t('senderChallan'), render: (r) => (outgoing ? r.challan_no : r.external_challan_no) },
           { key: 'doc_date', label: t('date') },
-          { key: 'party', label: t('party'), render: (r) => r.party_name_en },
+          { key: 'party', label: t('party'), render: (r) => (r.owner_party ? `${r.owner_party} - ${r.party_name_en} (sub-contracted)` : r.party_name_en) },
           { key: 'jobs', label: 'Job ID' },
           { key: 'buyer', label: t('buyer') },
           { key: 'order_no', label: t('order') },
           { key: 'fabric_type', label: 'F/T' },
           { key: 'total_qty', label: t('qtyKg'), num: true, render: (r) => kg(r.total_qty) },
           { key: 'bill_type', label: t('billType'), render: (r) => <span className={`badge ${r.bill_type === 'bill' ? 'ok' : 'wait'}`}>{BILL_LABEL[r.bill_type]}{r.bill_no ? ` · ${r.bill_no}` : ''}</span> },
-          outgoing && { key: 'approved', label: t('status'), render: (r) => (r.approved ? <span className="badge ok">{t('approvedBy')} {r.approved_by_name}</span> : <span className="badge wait">{t('waiting')}</span>) },
+          outgoing && { key: 'approved', label: t('status'), render: (r) => <StatusBadge r={r} /> },
         ]}
         rows={rows}
         rowClass={(r) => (r.bill_type === 'pending' ? 'row-pending' : r.bill_type === 'no_bill' ? 'row-nobill' : '')}
@@ -64,6 +68,7 @@ export default function FabricsPage({ kind, user }) {
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
             {outgoing && r.bill_type === 'pending' && canBill && <button className="link" onClick={() => billNow(r.id)}>{t('billNow')}</button>}
             {outgoing && <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>}
+            {outgoing && <ApproveItems user={user} apiBase={api_} row={r} onDone={load} />}
             {canDo(user, kind, 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>
@@ -189,7 +194,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
-                  <td><JobPicker partyId={form.party_id} value={l.job} label={`job ${i + 1}`} showStock={false} onChange={(job) => { setLine(i, { job }); if (job) askPending(); }} /></td>
+                  <td><JobPicker partyId={form.party_id} anyParty via={incoming ? 'sub' : ''} value={l.job} label={`job ${i + 1}`} showStock={false} onChange={(job) => { setLine(i, { job }); if (job && !form.party_id && !incoming) setForm((f) => ({ ...f, party_id: job.party_id, party_label: job.party_name_en || f.party_label })); if (job) askPending(); }} /></td>
                   <td className="job-info"><JobInfo job={l.job} /></td>
                   <td><Inp value={l.roll} onChange={(e) => setLine(i, { roll: e.target.value })} aria-label={`roll ${i + 1}`} /></td>
                   <td><Inp type="number" min="0" step="0.001" className="num" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>

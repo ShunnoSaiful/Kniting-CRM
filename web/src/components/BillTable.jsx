@@ -64,19 +64,19 @@ export default function BillTable({ side, user }) {
           <thead><tr>
             <th>SL NO</th><th>{t('date')}</th><th>BILL NO</th><th>C. NO</th><th>Job ID</th><th>{t('buyer')}</th><th>{t('order')}</th><th>F/TYPE</th>
             <th className="num">{t('qtyKg')}</th><th className="num">{t('rate')}</th><th className="num">{t('amount')}</th>
-            <th>MONEY R. NO</th><th>{t('ldMethod')}</th><th className="num">{received ? 'RECEIVED' : 'PAID'}</th><th className="num">{received ? 'Total RECEIVED' : 'Total PAID'}</th><th className="num">BALANCE</th><th />
+            <th>MONEY R. NO</th><th>{t('ldMethod')}</th><th className="num">{received ? 'RECEIVED' : 'PAID'}</th><th className="num">TDS</th><th className="num">{received ? 'Total RECEIVED' : 'Total PAID'}</th><th className="num">BALANCE</th><th />
           </tr></thead>
           <tbody>
             {rows && rows.map((r) => {
-              const header = r.party_id !== lastParty ? <tr key={`h${r.party_id}`} className="party-head"><td colSpan={17}>{r.party_name_en}</td></tr> : null;
+              const header = r.party_id !== lastParty ? <tr key={`h${r.party_id}`} className="party-head"><td colSpan={18}>{firstName(r.party_name_en)}</td></tr> : null;
               lastParty = r.party_id;
-              if (r.type === 'opening') return <>{header}<tr key={r.key} className="muted-row"><td colSpan={15}><em>{t('ldOpenRow')}</em></td><td className="num">{money(r.balance)}</td><td /></tr></>;
+              if (r.type === 'opening') return <>{header}<tr key={r.key} className="muted-row"><td colSpan={16}><em>{t('ldOpenRow')}</em></td><td className="num">{money(r.balance)}</td><td /></tr></>;
               return (
                 <>{header}
                   <tr key={r.key}>
                     <td>{r.sl}</td><td>{dmy(r.date)}</td><td>{r.bill_no}</td><td>{r.c_no ? String(r.c_no).replace(/^CN-/, '') : ''}</td><td>{r.job_code}</td><td>{r.buyer}</td><td>{r.order_no}</td><td>{r.fabric_type}</td>
                     <td className="num">{r.type === 'bill' ? kg(r.qty) : ''}</td><td className="num">{r.type === 'bill' ? money(r.rate) : ''}</td><td className="num">{r.type === 'bill' ? money(r.amount) : ''}</td>
-                    <td>{r.money_received_no}</td><td>{r.type === 'payment' ? t(METHOD[r.method]) : ''}</td><td className="num">{r.type === 'payment' ? money(r.received) : ''}</td><td className="num">{r.type === 'payment' ? money(r.total_received) : ''}</td>
+                    <td>{r.money_received_no}</td><td>{r.type === 'payment' ? t(METHOD[r.method]) : ''}</td><td className="num">{r.type === 'payment' ? money(r.received) : ''}</td><td className="num">{r.type === 'payment' && r.tds ? money(r.tds) : ''}</td><td className="num">{r.type === 'payment' ? money(r.total_received) : ''}</td>
                     <td className="num"><strong>{money(r.balance)}</strong></td>
                     <td className="actions">
                       {r.type === 'bill' && <><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('view')}</button><PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('print')}</button></PrintGate></>}
@@ -87,7 +87,7 @@ export default function BillTable({ side, user }) {
                 </>
               );
             })}
-            {rows && !rows.length && <tr><td colSpan={17} className="muted">{t('noRows')}</td></tr>}
+            {rows && !rows.length && <tr><td colSpan={18} className="muted">{t('noRows')}</td></tr>}
           </tbody>
         </table>
       </div>
@@ -97,9 +97,10 @@ export default function BillTable({ side, user }) {
   );
 }
 
+const firstName = (n) => String(n || '').trim().split(/\s+/)[0] || '';
 function PaymentForm({ side, parties, defaultParty, onClose, onSaved }) {
   const { t } = useI18n();
-  const [f, setF] = useState({ paid_on: today(), party_id: defaultParty || '', money_received_no: '', method: 'cash', amount: '' });
+  const [f, setF] = useState({ paid_on: today(), party_id: defaultParty || '', money_received_no: '', method: 'cash', amount: '', tds: '' });
   const [error, setError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   async function submit(e) {
@@ -118,6 +119,7 @@ function PaymentForm({ side, parties, defaultParty, onClose, onSaved }) {
           <Field label="Money Received No" value={f.money_received_no} onChange={set('money_received_no')} />
           <Field label={t('ldMethod')} as="select" value={f.method} onChange={set('method')}>{Object.entries(METHOD).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Field>
           <Field label={t('exAmount')} type="number" min="0.01" step="0.01" value={f.amount} onChange={set('amount')} required />
+          <Field label="TDS" type="number" min="0" step="0.01" value={f.tds} onChange={set('tds')} />
         </div>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>

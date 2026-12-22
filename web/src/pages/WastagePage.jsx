@@ -3,6 +3,8 @@ import { createPortal } from 'react-dom';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { useList } from '../hooks.js';
+import { useSearchParams } from 'react-router-dom';
+import ApproveItems, { StatusBadge } from '../components/ApproveItems.jsx';
 import Modal from '../components/Modal.jsx';
 import DataTable from '../components/DataTable.jsx';
 import Field from '../components/Field.jsx';
@@ -24,6 +26,8 @@ export default function WastagePage({ user }) {
   const [dialog, setDialog] = useState(null);
   const canCreate = user.is_admin || user.permissions.wastage_delivery?.can_create;
   const showMoney = user.is_admin || user.permissions.wastage_delivery?.can_see_money;
+  const [sp, setSp] = useSearchParams();
+  useEffect(() => { const o = sp.get('open'); if (o) { setDialog({ type: 'view', id: Number(o) }); setSp({}, { replace: true }); } }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const done = () => { setDialog(null); load(); };
   return (
     <section>
@@ -41,13 +45,14 @@ export default function WastagePage({ user }) {
           { key: 'total_qty', label: t('qtyKg'), num: true, render: (r) => kg(r.total_qty) },
           showMoney && { key: 'amount', label: t('wdAmount'), num: true, render: (r) => money(r.amount) },
           { key: 'bill_no', label: t('wdBill') },
-          { key: 'approved', label: t('status'), render: (r) => (r.approved ? <span className="badge ok">{t('approvedBy')} {r.approved_by_name}</span> : <span className="badge wait">{t('waiting')}</span>) },
+          { key: 'approved', label: t('status'), render: (r) => <StatusBadge r={r} /> },
         ]}
         rows={rows}
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
             <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>
+            <ApproveItems user={user} apiBase="/api/wastage-delivery" row={r} onDone={load} />
             {canDo(user, 'wastage_delivery', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
           </>

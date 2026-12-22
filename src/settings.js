@@ -3,7 +3,7 @@ const { writeAudit } = require('./audit');
 
 // Settings the Admin can change. 'secret' keys are never sent back to the browser.
 const KEYS = {
-  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {},
+  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {}, company_app_logo: {},
   smtp_host: {}, smtp_port: {}, smtp_secure: {}, smtp_user: {}, smtp_pass: { secret: true }, mail_from: {},
 };
 
@@ -35,8 +35,9 @@ async function update(user, body) {
     if (KEYS[k].secret && (v === '' || v == null)) continue; // blank password box keeps the old one
     changes[k] = String(v ?? '').trim();
   }
-  if (changes.company_logo) {
-    const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(changes.company_logo);
+  for (const key of ['company_logo', 'company_app_logo']) {
+    if (!changes[key]) continue;
+    const m = /^data:image\/(png|jpeg);base64,([A-Za-z0-9+/=]+)$/.exec(changes[key]);
     if (!m) throw err('the logo must be a PNG or JPEG picture');
     const bytes = Buffer.from(m[2], 'base64');
     if (bytes.length > 300 * 1024) throw err('the logo must be 300 KB or smaller');

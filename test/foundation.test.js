@@ -1291,7 +1291,7 @@ test('doc module: records, uploads, PI numbering with carried-over terms, permis
   assert.equal((await mkpi(pid2, { pi_no: 'GWFL-T/02/2026' })).status, 409);
 
   // LC doc is tied to a party folder
-  const lc = await api('POST', '/api/doc/lc', { token: c, body: { party_id: pid1, file_name: 'lc.pdf', file: pdf, buyer: 'Karooni', order_no: 'O1', m_dia: '36', f_dia: '74', fabric_type: 'Fleece' } });
+  const lc = await api('POST', '/api/doc/lc', { token: c, body: { party_id: pid1, file_name: 'lc.pdf', file: pdf, lc_no: 'LC-1', doc_date: '2026-12-01', buyer: 'Karooni', order_no: 'O1', m_dia: '36', f_dia: '74', fabric_type: 'Fleece' } });
   assert.equal(lc.status, 201);
   assert.equal((await api('GET', `/api/doc/lc?party_id=${pid1}`, { token: c })).body.length, 1);
   assert.equal((await api('GET', `/api/doc/lc?party_id=${pid2}`, { token: c })).body.length, 0);
@@ -1380,4 +1380,87 @@ test('production warns when the machine DIA does not fit the Job M/DIA, and save
   assert.equal(r1.body.confirm, true);
   const r2 = await api('POST', '/api/production', { token: a, body: { ...body, confirm: true } });
   assert.equal(r2.status, 201, JSON.stringify(r2.body));
+});
+
+test('LC Doc: upload makes a set record with its own challan number, a PI link and editable details', async () => {
+  const a = await signIn('admin', 'secret1');
+  const party = (await api('POST', '/api/parties', { token: a, body: { name_en: 'Karooni Fashions Limited', address: 'Gazipur' } })).body.party;
+  const pi = await api('POST', '/api/doc/pi', { token: a, body: { party_id: party.id, doc_date: '2026-11-07', description: 'KNITTING CHARGE', quantity: '1705', price: '1.00', amount: '1705.00', hs_code: '6217.10.00' } });
+  assert.equal(pi.status, 201, JSON.stringify(pi.body));
+  const pdf = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').toString('base64');
+  const body = { party_id: party.id, file_name: 'lc.pdf', file: pdf, pi_id: pi.body.id, doc_date: '2026-12-01', lc_no: '1013260403163', lc_date: '2026-11-30', m_dia: '36*20', f_dia: '74', fabric_type: 'Fleece', issuing_bank_name: 'UNITED COMMERCIAL BANK LTD' };
+  const r1 = await api('POST', '/api/doc/lc', { token: a, body });
+  assert.equal(r1.status, 201, JSON.stringify(r1.body));
+  const r2 = await api('POST', '/api/doc/lc', { token: a, body: { ...body, lc_no: '2' } });
+  const g1 = (await api('GET', `/api/doc/lc/${r1.body.id}`, { token: a })).body;
+  const g2 = (await api('GET', `/api/doc/lc/${r2.body.id}`, { token: a })).body;
+  assert.match(g1.challan_no, /\/DC\/1\/2026$/);
+  assert.match(g2.challan_no, /\/DC\/2\/2026$/);
+  assert.equal(g1.pi.data.amount, '1705.00');
+  assert.equal((await api('POST', '/api/doc/lc', { token: a, body: { ...body, lc_no: '' } })).status, 400);
+  const d = (await api('GET', `/api/doc/lc-defaults?party_id=${party.id}`, { token: a })).body;
+  assert.equal(d.issuing_bank_name, 'UNITED COMMERCIAL BANK LTD');
+  assert.equal(d.lc_no, undefined);
+  assert.equal((await api('PUT', `/api/doc/lc/${r1.body.id}`, { token: a, body: { ...body, vehicle_no: 'DM-1' } })).status, 200);
+  assert.equal((await api('GET', `/api/doc/lc/${r1.body.id}`, { token: a })).body.data.vehicle_no, 'DM-1');
+});
+
+test('HRM employee feeds the salary sheet; linked cells are locked; photo is size and type checked', async () => {
+  const a = await signIn('admin', 'secret1');
+  await api('POST', '/api/salary/sheet', { token: a, body: { month: '2027-01' } });
+  const e = await api('POST', '/api/employees', { token: a, body: { name_en: 'Rafiq', designation: 'Operator', salary: 24000, joining_date: '2026-03-01', father_name: 'F', mother_name: 'M', nid_no: '123', phone: '017', nominee_name: 'N', nominee_phone: '018', nominee_relation: 'Wife' } });
+  assert.equal(e.status, 201, JSON.stringify(e.body));
+  assert.equal((await api('POST', '/api/employees', { token: a, body: { name_en: '' } })).status, 400);
+  assert.equal((await api('PUT', `/api/employees/${e.body.id}/photo`, { token: a, body: { image: Buffer.from('not a picture').toString('base64') } })).status, 400);
+  const add = await api('POST', '/api/salary/sheet/2027-01/rows', { token: a, body: { employee_id: e.body.id } });
+  assert.equal(add.status, 201, JSON.stringify(add.body));
+  assert.equal((await api('POST', '/api/salary/sheet/2027-01/rows', { token: a, body: { employee_id: e.body.id } })).status, 409);
+  const sheet = (await api('GET', '/api/salary/sheet?month=2027-01', { token: a })).body;
+  const row = sheet.rows.find((r) => r.employee_id === e.body.id);
+  assert.equal(row.joining_date, '2026-03-01');
+  assert.equal(row.gross, 24000);
+  assert.equal((await api('PATCH', `/api/salary/rows/${row.id}`, { token: a, body: { gross: 1 } })).status, 400);
+  assert.equal((await api('PATCH', `/api/salary/rows/${row.id}`, { token: a, body: { night_bill: 100 } })).status, 200);
+});
+
+test('payment TDS reduces the bill balance; LC folders are made on purpose; LC list puts pending maturity first', async () => {
+  const a = await signIn('admin', 'secret1');
+  const party = (await api('POST', '/api/parties', { token: a, body: { name_en: 'Tds Party Ltd', opening_receivable: 1000, opening_as_of: '2026-01-01' } })).body.party;
+  assert.equal((await api('POST', '/api/payments', { token: a, body: { party_id: party.id, direction: 'received', paid_on: '2026-02-01', method: 'cash', amount: 600, tds: 100 } })).status, 201);
+  assert.equal((await api('POST', '/api/payments', { token: a, body: { party_id: party.id, direction: 'received', paid_on: '2026-02-02', method: 'cash', amount: 10, tds: -5 } })).status, 400);
+  const led = (await api('GET', `/api/ledger/receivable/${party.id}`, { token: a })).body;
+  assert.equal(led.totals.balance, 300);
+  // no automatic folder
+  assert.equal((await api('GET', '/api/doc/folders', { token: a })).body.some((f) => f.name_en === 'Tds Party Ltd'), false);
+  assert.equal((await api('POST', '/api/doc/folders', { token: a, body: { party_id: party.id } })).status, 201);
+  assert.equal((await api('GET', '/api/doc/folders', { token: a })).body.some((f) => f.name_en === 'Tds Party Ltd'), true);
+  const pdf = 'data:application/pdf;base64,' + Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF').toString('base64');
+  const mk = (no, maturity) => api('POST', '/api/doc/lc', { token: a, body: { party_id: party.id, file_name: 'l.pdf', file: pdf, lc_no: no, doc_date: '2026-12-01', lc_open_date: '2026-11-01', lc_acceptance_date: '2026-11-20', maturity_date: maturity } });
+  await mk('OLD', '2020-01-01'); await mk('LATE', '2099-12-31'); await mk('SOON', '2098-01-01');
+  const list = (await api('GET', `/api/doc/lc?party_id=${party.id}`, { token: a })).body;
+  assert.deepEqual(list.map((l) => l.lc_no), ['SOON', 'LATE', 'OLD']);
+  assert.equal(list[0].maturity_status, 'pending');
+  assert.equal(list[2].maturity_status, 'matured');
+});
+
+test('sub-contract: fabrics come back from the party that got the yarn; yarn lines pick count/brand/lot; pending approvals list', async () => {
+  const a = await signIn('admin', 'secret1');
+  const owner = (await api('POST', '/api/parties', { token: a, body: { name_en: 'Owner Knit Ltd' } })).body.party;
+  const sub = (await api('POST', '/api/parties', { token: a, body: { name_en: 'Soblime Dyeing' } })).body.party;
+  const job = (await api('POST', '/api/jobs', { token: a, body: { received_date: '2026-12-01', party_id: owner.id, rate: 10, lines: [{ count: '20/s', brand: 'A', lot: '1', qty: 100 }, { count: '30/s', brand: 'B', lot: '2', qty: 50 }] } })).body;
+  const jid = job.id || job.job?.id;
+  // not yet delivered to Soblime: refused
+  const early = await api('POST', '/api/fabrics-received', { token: a, body: { doc_date: '2026-12-05', party_id: sub.id, external_challan_no: 'S-1', bill_type: 'no_bill', lines: [{ job_id: jid, qty: 10 }] } });
+  assert.equal(early.status, 400);
+  const yd = await api('POST', '/api/yarn-delivery', { token: a, body: { doc_date: '2026-12-02', party_id: sub.id, lines: [{ job_id: jid, yarn_count: '30/s', yarn_brand: 'B', yarn_lot: '2', delivery_qty: 20 }] } });
+  assert.equal(yd.status, 201, JSON.stringify(yd.body));
+  assert.equal(yd.body.lines[0].yarn.length, 1);
+  assert.equal(yd.body.lines[0].yarn[0].count, '30/s');
+  const ok = await api('POST', '/api/fabrics-received', { token: a, body: { doc_date: '2026-12-05', party_id: sub.id, external_challan_no: 'S-1', bill_type: 'no_bill', lines: [{ job_id: jid, qty: 10 }] } });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  const opts = (await api('GET', `/api/job-options?party_id=${sub.id}&via=sub`, { token: a })).body;
+  assert.ok(opts.some((o) => o.id === jid));
+  assert.equal((await api('GET', `/api/job-options?party_id=${sub.id}`, { token: a })).body.some((o) => o.id === jid), false);
+  const pend = (await api('GET', '/api/approvals/pending', { token: a })).body;
+  assert.ok(pend.some((p) => p.id === yd.body.id && p.kind === 'yarn_delivery'));
 });

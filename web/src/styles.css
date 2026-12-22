@@ -547,3 +547,67 @@ tr.total-row td { font-weight: 700; background: var(--accent-soft); border-top: 
 
 .warn-box { background: #fff4e0; border: 1px solid #f0b34a; color: #7a4a00; border-radius: 8px; padding: 10px 14px; margin: 10px 0; }
 :root[data-theme=dark] .warn-box { background: #3a2b10; color: #ffd48a; }
+
+/* LC Doc set pages */
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 14px; }
+.lc-page { page-break-after: always; break-after: page; padding: 12mm; font-size: 12px; line-height: 1.45; background: #fff; color: #000; }
+.lc-page:last-child { page-break-after: auto; }
+.lc-title { text-align: center; margin: 0 0 6mm; letter-spacing: .5px; }
+.lc-two { display: grid; grid-template-columns: 1fr 1fr; gap: 6mm; margin: 4mm 0; }
+.lc-refs { font-size: 11px; margin-top: 2mm; }
+.lc-table { width: 100%; border-collapse: collapse; margin: 4mm 0; }
+.lc-table th, .lc-table td { border: 1px solid #000; padding: 3px 6px; vertical-align: top; }
+.lc-preview { max-height: 65vh; overflow: auto; background: #e9eaf0; padding: 10px; }
+.lc-preview .lc-page { margin: 0 auto 12px; max-width: 794px; box-shadow: 0 1px 6px rgba(0,0,0,.2); }
+
+.lc-cert { font-family: 'Times New Roman', serif; font-size: 13px; text-align: justify; line-height: 1.6; }
+.lc-cert-title { text-align: center; text-decoration: underline; margin: 10mm 0 8mm; }
+.lc-letter { font-size: 13px; line-height: 1.7; }
+.lc-plain td { padding: 3px 10px 3px 0; vertical-align: top; }
+
+.lc-grid-page { padding: 8mm 6mm; overflow-x: auto; }
+.lc-grid { border-collapse: collapse; table-layout: fixed; font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; color: #000; margin: 0 auto; }
+.lc-grid td { padding: 0 3px; overflow: hidden; white-space: pre-wrap; word-break: break-word; line-height: 1.15; }
+@media print { .lc-grid-page { padding: 6mm 4mm; } .lc-grid { zoom: .98; } }
+
+.sidebar h1.brand { display: flex; align-items: center; gap: 10px; }
+.sidebar h1.brand img { max-height: 34px; max-width: 120px; object-fit: contain; }
+.notif .drop a small { display: block; color: var(--muted, #888); }
+.badge[title] { cursor: help; }
+
+.error.popped { display: none !important; }
+/* warnings that carry buttons (Save anyway...) float in the middle of the screen */
+.warning[role] { position: fixed; z-index: 400; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, 92vw); max-height: 80vh; overflow: auto; background: #fff8e1; color: #3b2f00; border: 1px solid #f0c36d; border-radius: 12px; padding: 18px 20px; box-shadow: 0 0 0 100vmax rgba(0,0,0,.45), 0 20px 50px rgba(0,0,0,.35); }
+
+.emp-photo { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; display: inline-block; background: #e5e7eb; vertical-align: middle; }
+.emp-photo.empty { background: #e5e7eb; }
+.logo-row .emp-photo { width: 64px; height: 64px; }
+.job-fixed { display: flex; align-items: center; gap: 6px; }
+
+@media print { .col-party, .party-head { display: none !important; } }
+
+/* date pickers on small screens */
+@media (max-width: 600px) {
+  .mantine-Popover-dropdown { max-width: 96vw !important; left: 2vw !important; }
+  .mantine-DatePicker-calendar, .mantine-Calendar-calendar { max-width: 100%; }
+  .mantine-DatePicker-day, .mantine-Calendar-day { width: 13vw; height: 13vw; max-width: 40px; max-height: 40px; }
+  .mantine-Modal-content { max-width: 100vw; }
+}
+.mantine-DateInput-input { min-width: 0; }
+.sidebar h1.brand, .sidebar h1.brand span { color: #fff !important; }
+
+/* printed Company Profile and Price Quotation: ruled tables like the client's sheets */
+.q-sheet, .doc table.mp { font-family: 'Times New Roman', Times, serif; }
+.doc table.mp { border: 1.5px solid #000; }
+.doc table.mp th, .doc table.mp td { border: 1px solid #000; padding: 2px 5px; font-size: 11px; line-height: 1.25; background: #fff; color: #000; font-weight: 400; }
+.doc table.mp th { text-align: center; font-weight: 700; }
+.doc table.mp th.mp-title { font-size: 20px; padding: 8px; }
+.doc table.mp td.c { text-align: center; vertical-align: middle; }
+.doc table.mp td.big { font-size: 14px; font-weight: 500; }
+.doc table.qt td { font-size: 12px; padding: 1px 5px; }
+.doc table.qt td.num { text-align: left; }
+.doc table.qt .qt-cat td { background: #f3f3f3; }
+.mp-foot { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 4px; }
+.mp-person { font-size: 12px; line-height: 1.5; }
+.doc table.mp-total { width: 24%; margin-left: auto; }
+.doc table.mp-total td { text-align: center; padding: 10px 6px; font-size: 13px; }

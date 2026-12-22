@@ -13,6 +13,7 @@ function clean(input, partial) {
   if (input.paid_on !== undefined || !partial) { if (!isDate(input.paid_on)) throw httpError(400, 'paid_on is required (YYYY-MM-DD)'); out.paid_on = input.paid_on; }
   if (input.method !== undefined || !partial) { if (!METHODS.includes(input.method)) throw httpError(400, 'method must be cash, account, cheque or lc'); out.method = input.method; }
   if (input.amount !== undefined || !partial) { if (!(Number(input.amount) > 0)) throw httpError(400, 'amount must be more than zero'); out.amount = Number(input.amount); }
+  if (input.tds !== undefined) { const n = Number(input.tds === '' || input.tds == null ? 0 : input.tds); if (!Number.isFinite(n) || n < 0) throw httpError(400, 'TDS must be zero or more'); out.tds = n; }
   for (const f of ['money_received_no', 'note']) if (input[f] !== undefined) out[f] = text(input[f]);
   return out;
 }
@@ -74,11 +75,11 @@ async function ledger(side, partyId) {
        FROM bill b JOIN challan c ON c.id = b.challan_id JOIN bill_total t ON t.bill_id = b.id
       WHERE b.party_id = $1 AND b.side = $2 AND b.status = 'active' AND c.deleted_at IS NULL AND c.doc_date >= $3`, [partyId, side, since]);
   const { rows: pays } = await pool.query(
-    `SELECT id, money_received_no AS ref, to_char(paid_on, 'YYYY-MM-DD') AS date, method, amount::float8 AS amount, note
+    `SELECT id, money_received_no AS ref, to_char(paid_on, 'YYYY-MM-DD') AS date, method, amount::float8 AS amount, tds::float8 AS tds, note
        FROM payment WHERE party_id = $1 AND direction = $2 AND deleted_at IS NULL AND paid_on >= $3`, [partyId, dir, since]);
   const items = [
     ...bills.map((b) => ({ type: 'bill', id: b.id, date: b.date, ref: b.ref, debit: b.amount, credit: 0 })),
-    ...pays.map((p) => ({ type: 'payment', id: p.id, date: p.date, ref: p.ref, method: p.method, note: p.note, debit: 0, credit: p.amount })),
+    ...pays.map((p) => ({ type: 'payment', id: p.id, date: p.date, ref: p.ref, method: p.method, note: p.note, tds: p.tds, amount: p.amount, debit: 0, credit: round2(p.amount + p.tds) })),
   ].sort((a, b) => a.date.localeCompare(b.date) || (a.type === 'bill' ? -1 : 1) || a.id - b.id);
   let bal = party.opening;
   const rows = items.map((i) => { bal = round2(bal + i.debit - i.credit); return { ...i, balance: bal }; });
@@ -133,7 +134,7 @@ async function billTable(side, { partyId, q } = {}) {
          FROM bill b JOIN challan c ON c.id = b.challan_id JOIN wastage_line w ON w.challan_id = c.id
         WHERE b.party_id = $1 AND b.side = $2 AND b.status = 'active' AND c.deleted_at IS NULL AND c.doc_date >= $3`, [pid, side, since]);
     const { rows: pays } = await pool.query(
-      `SELECT id, to_char(paid_on, 'YYYY-MM-DD') AS date, money_received_no, method, amount::float8 AS amount FROM payment WHERE party_id = $1 AND direction = $2 AND deleted_at IS NULL AND paid_on >= $3`, [pid, dir, since]);
+      `SELECT id, to_char(paid_on, 'YYYY-MM-DD') AS date, money_received_no, method, amount::float8 AS amount, tds::float8 AS tds FROM payment WHERE party_id = $1 AND direction = $2 AND deleted_at IS NULL AND paid_on >= $3`, [pid, dir, since]);
     const ev = [
       ...lines.map((l) => ({ ...l, type: 'bill', ord: 0 })),
       ...pays.map((y) => ({ ...y, type: 'payment', ord: 1 })),
@@ -143,7 +144,7 @@ async function billTable(side, { partyId, q } = {}) {
     for (const e of ev) {
       sl += 1;
       if (e.type === 'bill') { bal = round2(bal + e.amount); out.push({ key: `b${e.bill_id}-${e.position}`, type: 'bill', sl, party_id: pid, party_name_en: party.name_en, party_name_bn: party.name_bn, date: e.date, bill_id: e.bill_id, bill_no: e.bill_no, challan_id: e.challan_id, c_no: e.c_no, job_code: e.job_code, buyer: e.buyer, order_no: e.order_no, fabric_type: e.fabric_type, qty: e.qty, rate: e.rate, amount: e.amount, balance: bal }); }
-      else { bal = round2(bal - e.amount); totalReceived = round2(totalReceived + e.amount); out.push({ key: `p${e.id}`, type: 'payment', sl, party_id: pid, party_name_en: party.name_en, party_name_bn: party.name_bn, date: e.date, payment_id: e.id, money_received_no: e.money_received_no, method: e.method, received: e.amount, total_received: totalReceived, balance: bal }); }
+      else { bal = round2(bal - e.amount - e.tds); totalReceived = round2(totalReceived + e.amount); out.push({ key: `p${e.id}`, type: 'payment', sl, party_id: pid, party_name_en: party.name_en, party_name_bn: party.name_bn, date: e.date, payment_id: e.id, money_received_no: e.money_received_no, method: e.method, received: e.amount, tds: e.tds, total_received: totalReceived, balance: bal }); }
     }
   }
   const needle = q ? String(q).trim().toLowerCase() : '';

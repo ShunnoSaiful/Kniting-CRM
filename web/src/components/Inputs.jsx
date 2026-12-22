@@ -84,11 +84,34 @@ const fromColumnHeading = (el) => {
   if (text) el.placeholder = text;
 };
 
+// Remembers what was typed in each field (per browser) and offers it back as suggestions, like DM-N-14 in Vehicle No.
+const sgKey = (label, rest) => {
+  const raw = typeof label === 'string' ? label : rest['aria-label'] || rest.name || '';
+  return String(raw).toLowerCase().replace(/\s*\d+$/, '').replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 40);
+};
+const readHistory = (k) => { try { return JSON.parse(localStorage.getItem(`sg:${k}`) || '[]'); } catch { return []; } };
+const remember = (k, v) => {
+  const t = String(v || '').trim();
+  if (!k || t.length < 2 || t.length > 60) return;
+  try { localStorage.setItem(`sg:${k}`, JSON.stringify([t, ...readHistory(k).filter((x) => x !== t)].slice(0, 40))); } catch { /* storage full or blocked */ }
+};
+
 export function Inp({ type = 'text', label, placeholder, ...rest }) {
   const ph = usePlaceholder(label, placeholder, rest['aria-label'] || rest.title || rest.name);
   if (NATIVE.includes(type)) return <input type={type} {...rest} />;
   if (type === 'date') return <DateField label={label} placeholder={placeholder} {...rest} />;
   if (type === 'month') return <MonthField label={label} placeholder={placeholder} {...rest} />;
   const bare = !label && placeholder === undefined && !rest['aria-label'] && !rest.title;
-  return <TextInput type={type} label={label} placeholder={ph} ref={bare ? fromColumnHeading : undefined} {...rest} />;
+  const suggest = type === 'text' && !rest.readOnly && !rest.disabled && !rest.list;
+  const key = suggest ? sgKey(label, rest) : '';
+  const opts = key ? readHistory(key) : [];
+  const listId = key ? `sg-${key}` : undefined;
+  const { onBlur, ...others } = rest;
+  return (
+    <>
+      <TextInput type={type} label={label} placeholder={ph} ref={bare ? fromColumnHeading : undefined} autoComplete="off" list={listId} {...others}
+        onBlur={(e) => { if (key) remember(key, e.target.value); onBlur?.(e); }} />
+      {listId && opts.length > 0 && <datalist id={listId}>{opts.map((o) => <option key={o} value={o} />)}</datalist>}
+    </>
+  );
 }

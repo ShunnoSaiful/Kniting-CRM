@@ -35,6 +35,7 @@ export default function Salary({ user }) {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [printing, setPrinting] = useState(null); // 'sheet' or a row
+  const [ask, setAsk] = useState(null); // {message, yes} pop-up confirmation
   const co = useCompany();
   const canEdit = user.is_admin || user.permissions.salary?.can_create;
   const load = useCallback(() => api('GET', `/api/salary/sheet?month=${month}`).then(setData).catch((e) => setError(errMsg(e, t))), [month, t]);
@@ -43,7 +44,7 @@ export default function Salary({ user }) {
   const run = (fn) => async (...a) => { setError(''); try { await fn(...a); } catch (e) { setError(errMsg(e, t)); throw e; } };
   const create = run(async () => setData(await api('POST', '/api/salary/sheet', { month })));
   const status = run(async (what) => setData(await api('POST', `/api/salary/sheet/${month}/${what}`)));
-  const remove = run(async (r) => { if (!window.confirm(`${t('delete')}: ${r.name_en}?`)) return; await api('DELETE', `/api/salary/rows/${r.id}`); await load(); });
+  const remove = run(async (r) => { await api('DELETE', `/api/salary/rows/${r.id}`); await load(); });
   const save = run(async (id, field, value) => {
     const row = await api('PATCH', `/api/salary/rows/${id}`, { [field]: value });
     await load(); return row;
@@ -53,6 +54,7 @@ export default function Salary({ user }) {
   const final = data?.status === 'final';
   const lock = !canEdit || final;
   const T = data?.totals;
+  const numL = (r, f, w = 62) => <td><Cell row={r} field={f} disabled={lock || !!r.employee_id} onSave={save} width={w} /></td>; // fixed by the Employee page
   const num = (r, f, w = 62) => <td><Cell row={r} field={f} disabled={lock} onSave={save} width={w} /></td>;
   return (
     <section>
@@ -61,7 +63,7 @@ export default function Salary({ user }) {
         {data?.exists && <span className={`badge ${final ? 'ok' : ''}`}>{final ? t('shFinal') : t('shDraft')}</span>}
         <span style={{ flex: 1 }} />
         {data?.exists && !final && canEdit && <button className="secondary" onClick={() => setAdding(true)}>{t('shAdd')}</button>}
-        {data?.exists && !final && user.is_admin && data.rows.length > 0 && <button onClick={() => window.confirm(t('shFinalizeAsk')) && status('finalize')}>{t('shFinalize')}</button>}
+        {data?.exists && !final && user.is_admin && data.rows.length > 0 && <button onClick={() => setAsk({ message: t('shFinalizeAsk'), yes: () => status('finalize') })}>{t('shFinalize')}</button>}
         {data?.exists && final && user.is_admin && <button className="secondary" onClick={() => status('reopen')}>{t('shReopen')}</button>}
         {data?.exists && <button disabled={!final} title={final ? '' : t('shPrintHint')} onClick={() => print('sheet')}>{t('slPrintSheet')}</button>}
       </div>
@@ -73,33 +75,40 @@ export default function Salary({ user }) {
         <div className="wide-scroll">
           <table className="sheet-edit">
             <thead><tr>
-              <th>{t('shSl')}</th><th>{t('stName')}</th><th>{t('slDesignation')}</th><th>{t('shGross')}</th><th>{t('shDom')}</th><th>{t('shWork')}</th><th>{t('slAbsent')}</th><th>{t('shPresent')}</th>
+              <th>{t('shSl')}</th><th>{t('stName')}</th><th>{t('slDesignation')}</th><th>{t('empJoining')}</th><th>{t('shGross')}</th><th>{t('shDom')}</th><th>{t('shWork')}</th><th>{t('slAbsent')}</th><th>{t('shPresent')}</th>
               <th>{t('shPerDay')}</th><th>{t('slTotalSalary')}</th><th>{t('shOtDay')}</th><th>{t('slOtAllow')}</th><th>{t('slDoubleMc')}</th><th>{t('slNightBill')}</th><th>{t('slAttBonus')}</th><th>{t('slMobileBill')}</th><th>{t('slDeduct')}</th><th>{t('shTotal')}</th><th />
             </tr></thead>
             <tbody>
-              {data.rows.length === 0 && <tr><td colSpan={19} className="muted">{t('shEmpty')}</td></tr>}
+              {data.rows.length === 0 && <tr><td colSpan={20} className="muted">{t('shEmpty')}</td></tr>}
               {data.rows.map((r, i) => (
                 <tr key={r.id}>
                   <td>{i + 1}</td>
-                  <td><Cell row={r} field="name_en" text disabled={lock} onSave={save} width={120} /></td>
-                  <td><Cell row={r} field="designation" text disabled={lock} onSave={save} width={112} /></td>
-                  {num(r, 'gross', 64)}{num(r, 'dom', 34)}{num(r, 'work_days', 34)}{num(r, 'absent', 38)}{num(r, 'present', 38)}
+                  <td><Cell row={r} field="name_en" text disabled={lock || !!r.employee_id} onSave={save} width={120} /></td>
+                  <td><Cell row={r} field="designation" text disabled={lock || !!r.employee_id} onSave={save} width={112} /></td>
+                  <td className="info-cell">{r.joining_date || ''}</td>
+                  {numL(r, 'gross', 64)}{numL(r, 'dom', 34)}{numL(r, 'work_days', 34)}{num(r, 'absent', 38)}{num(r, 'present', 38)}
                   <td className="num">{whole(r.per_day)}</td><td className="num">{whole(r.total_salary)}</td>
                   {num(r, 'ot_days', 38)}{num(r, 'ot_allowance', 58)}{num(r, 'double_mc', 58)}{num(r, 'night_bill', 52)}{num(r, 'attendance_bonus', 52)}{num(r, 'mobile_bill', 52)}{num(r, 'deduction', 56)}
                   <td className="num"><b>{whole(r.total_amount)}</b></td>
                   <td className="actions">
                     {final && <button className="link" onClick={() => print(r)}>{t('slSlip')}</button>}
-                    {!final && user.is_admin && <button className="link danger" onClick={() => remove(r)} aria-label={t('delete')}>×</button>}
+                    {!final && user.is_admin && <button className="link danger" onClick={() => setAsk({ message: `${t('delete')}: ${r.name_en}?`, yes: () => remove(r) })} aria-label={t('delete')}>×</button>}
                   </td>
                 </tr>
               ))}
             </tbody>
             {T && data.rows.length > 0 && (
-              <tfoot><tr><td colSpan={3}>{t('exTotal')}</td><td className="num">{whole(T.gross)}</td><td colSpan={5} /><td className="num">{whole(T.total_salary)}</td><td />
+              <tfoot><tr><td colSpan={4}>{t('exTotal')}</td><td className="num">{whole(T.gross)}</td><td colSpan={5} /><td className="num">{whole(T.total_salary)}</td><td />
                 <td className="num">{whole(T.ot_allowance)}</td><td className="num">{whole(T.double_mc)}</td><td className="num">{whole(T.night_bill)}</td><td className="num">{whole(T.attendance_bonus)}</td><td className="num">{whole(T.mobile_bill)}</td><td className="num">{whole(T.deduction)}</td><td className="num">{whole(T.total_amount)}</td><td /></tr></tfoot>
             )}
           </table>
         </div>
+      )}
+      {ask && (
+        <Modal title={t('warning')} onClose={() => setAsk(null)}>
+          <p>{ask.message}</p>
+          <div className="form-actions"><button type="button" className="secondary" onClick={() => setAsk(null)}>{t('cancel')}</button><button type="button" onClick={() => { const y = ask.yes; setAsk(null); y(); }}>OK</button></div>
+        </Modal>
       )}
       {adding && <AddDialog month={month} onClose={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
       {printing && co && data && createPortal(<div className="printable print-only">{printing === 'sheet' ? <SalarySheet co={co} d={data} /> : <PaySlip co={co} r={printing} month={month} />}</div>, document.body)}
@@ -109,19 +118,23 @@ export default function Salary({ user }) {
 
 function AddDialog({ month, onClose, onDone }) {
   const { t } = useI18n();
-  const [f, setF] = useState({ name_en: '', designation: '', gross: '' });
+  const [emps, setEmps] = useState([]);
+  const [empId, setEmpId] = useState('');
   const [error, setError] = useState('');
-  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  useEffect(() => { api('GET', '/api/employees').then(setEmps).catch(() => {}); }, []);
   async function submit(e) {
     e.preventDefault();
-    try { await api('POST', `/api/salary/sheet/${month}/rows`, { ...f, gross: Number(f.gross) || 0 }); onDone(); } catch (err) { setError(errMsg(err, t)); }
+    if (!empId) return setError(t('empPick'));
+    try { await api('POST', `/api/salary/sheet/${month}/rows`, { employee_id: Number(empId) }); onDone(); } catch (err) { setError(errMsg(err, t)); }
   }
   return (
     <Modal title={t('shAdd')} onClose={onClose}>
       <form onSubmit={submit}>
-        <Field label={t('stName')} value={f.name_en} onChange={set('name_en')} required autoFocus />
-        <Field label={t('slDesignation')} value={f.designation} onChange={set('designation')} />
-        <Field label={t('shGross')} type="number" value={f.gross} onChange={set('gross')} />
+        <Field as="select" label={t('nav.employee')} value={empId} onChange={(e) => setEmpId(e.target.value)} autoFocus>
+          <option value="">—</option>
+          {emps.map((e) => <option key={e.id} value={e.id}>{e.code} — {e.name_en}{e.designation ? ` (${e.designation})` : ''}</option>)}
+        </Field>
+        <p className="muted">{t('empAddNote')}</p>
         {error && <p role="alert" className="error">{error}</p>}
         <div className="modal-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>
       </form>

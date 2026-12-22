@@ -36,12 +36,18 @@ function clean(input, kind, { partial = false } = {}) {
   return out;
 }
 
-async function loadJobs(c, partyId, lines) {
+// A Job belongs to its owner party. Fabrics Received may also come from a sub-contractor the Job's yarn was delivered to.
+async function loadJobs(c, partyId, lines, kind = 'fabrics_delivery') {
   const { rows } = await c.query('SELECT id, job_id, party_id, rate::float8 AS rate FROM job WHERE id = ANY($1) AND deleted_at IS NULL', [lines.map((l) => l.job_id)]);
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
   for (const l of lines) {
     if (!byId[l.job_id]) throw httpError(400, 'a Job on this challan does not exist');
-    if (String(byId[l.job_id].party_id) !== String(partyId)) throw httpError(400, `Job ${byId[l.job_id].job_id} belongs to a different party`);
+    if (String(byId[l.job_id].party_id) !== String(partyId)) {
+      const { rows: [sub] } = kind === 'fabrics_received'
+        ? await c.query(`SELECT 1 FROM yarn_movement m JOIN challan ch ON ch.id = m.challan_id WHERE m.job_id = $1 AND ch.kind = 'yarn_delivery' AND ch.party_id = $2 AND ch.deleted_at IS NULL LIMIT 1`, [l.job_id, partyId])
+        : { rows: [] };
+      if (!sub) throw httpError(400, `Job ${byId[l.job_id].job_id} belongs to a different party`);
+    }
   }
   return byId;
 }
@@ -116,7 +122,7 @@ async function createFabricsChallan(actor, kind, input, { confirm = false } = {}
   const id = await tx(async (c) => {
     const { rows: [party] } = await c.query('SELECT id FROM party WHERE id = $1 AND deleted_at IS NULL', [p.party_id]);
     if (!party) throw httpError(400, 'that party does not exist');
-    const jobs = await loadJobs(c, p.party_id, p.lines);
+    const jobs = await loadJobs(c, p.party_id, p.lines, kind);
     const priced = priceLines(p.lines, jobs, p.bill_type);
     const over = kind === 'fabrics_delivery' ? await overDelivery(c, jobs, p.lines, 0) : [];
     if (over.length && !confirm) throw httpError(409, 'more than the fabrics in store', { over });
@@ -177,6 +183,7 @@ async function listFabricsChallans(kind, { q, limit = 5000, offset = 0 } = {}) {
     `SELECT c.id, c.challan_no, c.external_challan_no, to_char(c.doc_date, 'YYYY-MM-DD') AS doc_date, p.name_en AS party_name_en, c.vehicle_no, c.bill_type,
             (c.approved_at IS NOT NULL) AS approved, au.full_name AS approved_by_name,
             coalesce((SELECT sum(qty) FROM fabrics_movement m WHERE m.challan_id = c.id), 0)::float8 AS total_qty,
+            (SELECT string_agg(DISTINCT op.name_en, ', ') FROM fabrics_movement m JOIN job j ON j.id = m.job_id JOIN party op ON op.id = j.party_id WHERE m.challan_id = c.id AND j.party_id <> c.party_id) AS owner_party,
             (SELECT string_agg(j.job_id, ', ' ORDER BY m.position) FROM fabrics_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id) AS jobs,
             (SELECT string_agg(DISTINCT j.buyer, ', ') FROM fabrics_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.buyer IS NOT NULL) AS buyer,
             (SELECT string_agg(DISTINCT j.order_no, ', ') FROM fabrics_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.order_no IS NOT NULL) AS order_no,
@@ -199,7 +206,7 @@ async function updateFabricsChallan(actor, id, input, { confirm = false } = {}) 
     const partyId = p.party_id ?? Number(locked.party_id);
     const billType = p.bill_type ?? locked.bill_type;
     const rawLines = p.lines ?? oldLines.map((l) => ({ job_id: Number(l.job_id), roll: l.roll, qty: l.qty }));
-    const jobs = await loadJobs(c, partyId, rawLines);
+    const jobs = await loadJobs(c, partyId, rawLines, kind);
     // A line keeps its rate unless the bill type changes; then rates are copied from the Jobs again (No Bill zeroed them).
     const keep = locked.bill_type !== billType ? {} : Object.fromEntries(oldLines.map((l) => [Number(l.job_id), l.rate]));
     const priced = priceLines(rawLines, jobs, billType, keep);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Field from '../components/Field.jsx';
+import { compressImage } from '../lib/image.js';
 import { Inp } from '../components/Inputs.jsx';
 
 // Admin-only: company details for the print header, and the mail server used for password-reset emails.
@@ -15,14 +16,17 @@ export default function Settings() {
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const say = (m) => setMsg(m);
 
-  function pickLogo(e) {
+  const pickLogoFor = (key) => async (e) => {
     const file = e.target.files[0];
+    e.target.value = '';
     if (!file) return;
-    if (file.size > 300 * 1024) { say(t('stLogoBig')); return; }
-    const r = new FileReader();
-    r.onload = () => setF((cur) => ({ ...cur, company_logo: r.result }));
-    r.readAsDataURL(file);
-  }
+    try {
+      const { base64, mime } = await compressImage(file, 280 * 1024, { mime: file.type === 'image/png' ? 'image/png' : 'image/jpeg', maxSide: 600 }).catch(() => compressImage(file, 280 * 1024, { maxSide: 600 }));
+      setF((cur) => ({ ...cur, [key]: `data:${mime};base64,${base64}` }));
+    } catch { say(t('stLogoBig')); }
+  };
+  const pickLogo = pickLogoFor('company_logo');
+  const pickAppLogo = pickLogoFor('company_app_logo');
 
   async function save(e) {
     e.preventDefault();
@@ -58,6 +62,10 @@ export default function Settings() {
         <div className="logo-row">
           <label className="file-btn">{t('stLogo')}<Inp type="file" accept="image/png,image/jpeg" hidden onChange={pickLogo} /></label>
           {f.company_logo ? <><img src={f.company_logo} alt="" className="logo-preview" /><button type="button" className="secondary" onClick={() => setF({ ...f, company_logo: '' })}>{t('delete')}</button></> : <span className="muted">PNG / JPEG, 300 KB</span>}
+        </div>
+        <div className="logo-row">
+          <label className="file-btn">{t('stAppLogo')}<Inp type="file" accept="image/png,image/jpeg" hidden onChange={pickAppLogo} /></label>
+          {f.company_app_logo ? <><img src={f.company_app_logo} alt="" className="logo-preview" /><button type="button" className="secondary" onClick={() => setF({ ...f, company_app_logo: '' })}>{t('delete')}</button></> : <span className="muted">PNG / JPEG, 300 KB</span>}
         </div>
         <h3>{t('mailServer')}</h3>
         <Field label={t('smtpHost')} value={f.smtp_host} onChange={set('smtp_host')} placeholder="smtp.example.com" />

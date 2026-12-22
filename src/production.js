@@ -234,7 +234,7 @@ async function entriesFor({ machineId, jobId, date, canSeeMoney }) {
 const norm = (v) => String(v || '').toLowerCase().replace(/[\s*×]/g, (ch) => (ch === ' ' ? '' : 'x'));
 async function profileMachines() {
   const { rows } = await pool.query(`SELECT data FROM doc_record WHERE section = 'profile' AND deleted_at IS NULL ORDER BY id`);
-  return rows.map((r) => r.data).filter((d) => d.serial_no);
+  return rows.flatMap((r) => (Array.isArray(r.data.machines) && r.data.machines.length ? r.data.machines : [r.data])).filter((d) => d.serial_no);
 }
 function profileMatches(d, mdia) {
   const m = norm(mdia);

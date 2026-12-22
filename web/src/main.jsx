@@ -4,6 +4,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { MantineProvider, createTheme } from '@mantine/core';
 import { DatesProvider } from '@mantine/dates';
 import { I18nProvider } from './i18n.jsx';
+import { WarnProvider } from './components/Warn.jsx';
 import { queryClient } from './queryClient.js';
 import App from './App.jsx';
 import '@fontsource/noto-sans-bengali/400.css';
@@ -28,7 +29,7 @@ createRoot(document.getElementById('root')).render(
       <DatesProvider settings={{ firstDayOfWeek: 6 }}>
         <I18nProvider>
           <BrowserRouter>
-            <App />
+            <WarnProvider><App /></WarnProvider>
           </BrowserRouter>
         </I18nProvider>
       </DatesProvider>

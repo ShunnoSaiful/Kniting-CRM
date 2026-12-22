@@ -25,7 +25,7 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 function createApp() {
   const app = express();
-  app.use((req, res, next) => (req.path === '/api/me/signature' || (req.method === 'POST' && (req.path === '/api/doc/files' || req.path === '/api/doc/lc')) ? next() : express.json()(req, res, next)));
+  app.use((req, res, next) => (req.path === '/api/me/signature' || /^\/api\/employees\/\d+\/photo$/.test(req.path) || (req.method === 'POST' && (req.path === '/api/doc/files' || req.path === '/api/doc/lc')) ? next() : express.json()(req, res, next)));
 
   app.post('/api/login', wrap(async (req, res) => {
     const result = await auth.login(req.body.username, req.body.password);
@@ -62,6 +62,15 @@ function createApp() {
     res.json({ ok: true });
   }));
 
+  // Challans waiting for approval (for the bell). Only kinds the person may view.
+  app.get('/api/approvals/pending', authenticate, wrap(async (req, res) => {
+    const kinds = ['yarn_delivery', 'yarn_return', 'fabrics_delivery', 'wastage_delivery'].filter((k) => req.user.is_admin || req.user.permissions[k]?.can_view);
+    if (!kinds.length) return res.json([]);
+    const { rows } = await require('./db').pool.query(
+      `SELECT c.id, c.kind, c.challan_no, p.name_en AS party FROM challan c JOIN party p ON p.id = c.party_id
+        WHERE c.deleted_at IS NULL AND c.approved_at IS NULL AND c.kind = ANY($1) ORDER BY c.entered_at DESC LIMIT 30`, [kinds]);
+    res.json(rows);
+  }));
   // Authorizers and signatures. The Admin names authorizers (PUT /api/users/:id with is_authorizer); each authorizer
   // uploads their own picture. Pictures are sent as base64 in JSON and served only to signed-in users.
   app.get('/api/authorizers', authenticate, wrap(async (req, res) => res.json(await users.listAuthorizers())));
@@ -222,6 +231,7 @@ function createApp() {
     app.get('/api/doc/files/:id/content', authenticate, dv, wrap(async (req, res) => serve(res, await docs.getFile(Number(req.params.id)))));
     app.delete('/api/doc/files/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.deleteFile(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
 
+    app.post('/api/doc/folders', authenticate, requirePermission('doc', 'create'), wrap(async (req, res) => { await docs.createFolder(req.user, Number((req.body || {}).party_id)); res.status(201).json({ ok: true }); }));
     app.get('/api/doc/folders', authenticate, dv, wrap(async (req, res) => res.json(await docs.folders())));
     app.get('/api/doc/pi', authenticate, dv, wrap(async (req, res) => res.json(await docs.listPi(Number(req.query.party_id)))));
     app.get('/api/doc/pi/preview', authenticate, dv, wrap(async (req, res) => res.json(await docs.piPreview(Number(req.query.party_id)))));
@@ -230,6 +240,16 @@ function createApp() {
     app.put('/api/doc/pi/:id', authenticate, requireEdit('doc'), wrap(async (req, res) => { await docs.updatePi(req.user, Number(req.params.id), req.body || {}); res.json({ ok: true }); }));
     app.delete('/api/doc/pi/:id', authenticate, requireAdmin, wrap(async (req, res) => { await docs.deletePi(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
 
+    app.get('/api/doc/lc-defaults', authenticate, dv, wrap(async (req, res) => res.json(await docs.lcDefaults(Number(req.query.party_id)))));
+    app.get('/api/doc/lc/:id', authenticate, dv, wrap(async (req, res) => res.json(await docs.getLc(Number(req.params.id), await settings.getCompany()))));
+    app.get('/api/doc/lc/:id/docx', authenticate, requirePermission('doc', 'print'), wrap(async (req, res) => {
+      const lc = await docs.getLc(Number(req.params.id), await settings.getCompany());
+      const buf = await require('./lcdocx').lcToDocx(lc.pages || []);
+      const name = String(lc.lc_no || lc.id).replace(/[^A-Za-z0-9._-]/g, '_');
+      res.set({ 'Content-Type': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'Content-Disposition': `attachment; filename="LC-${name}.docx"`, 'X-Content-Type-Options': 'nosniff' });
+      res.send(buf);
+    }));
+    app.put('/api/doc/lc/:id', authenticate, requireEdit('doc'), wrap(async (req, res) => { await docs.updateLc(req.user, Number(req.params.id), req.body || {}); res.json(await docs.getLc(Number(req.params.id))); }));
     app.get('/api/doc/lc', authenticate, dv, wrap(async (req, res) => res.json(await docs.listLc(Number(req.query.party_id)))));
     app.post('/api/doc/lc', authenticate, dc, big, wrap(async (req, res) => res.status(201).json({ id: await docs.addLc(req.user, Number(req.body.party_id), req.body) })));
     app.get('/api/doc/lc/:id/content', authenticate, dv, wrap(async (req, res) => serve(res, await docs.getLcFile(Number(req.params.id)))));
@@ -367,6 +387,23 @@ function createApp() {
   app.get('/api/salary/adjustments', authenticate, sv, wrap(async (req, res) => res.json(await salary.listAdjustments(req.query.month))));
   app.post('/api/salary/adjustments', authenticate, sc, wrap(async (req, res) => res.status(201).json({ id: await salary.addAdjustment(req.user, req.body || {}) })));
   app.delete('/api/salary/adjustments/:id', authenticate, requireAdmin, wrap(async (req, res) => { await salary.deleteAdjustment(req.user, Number(req.params.id), req.body && req.body.reason); res.status(204).end(); }));
+  // HRM: Employee profiles (the salary sheet takes its people from here).
+  const employee = require('./employee');
+  const ev = requirePermission('employee', 'view'); const ec = requirePermission('employee', 'create');
+  app.get('/api/employees', authenticate, wrap(async (req, res) => {
+    if (!(req.user.is_admin || req.user.permissions.employee?.can_view || req.user.permissions.salary?.can_view)) return res.status(403).json({ error: 'no view access to employee' });
+    res.json(await employee.list({ all: req.query.all === '1' }));
+  }));
+  app.get('/api/employees/:id', authenticate, ev, wrap(async (req, res) => res.json(await employee.get(Number(req.params.id)))));
+  app.post('/api/employees', authenticate, ec, wrap(async (req, res) => res.status(201).json({ id: await employee.save(req.user, null, req.body || {}) })));
+  app.put('/api/employees/:id', authenticate, requireEdit('employee'), wrap(async (req, res) => res.json({ id: await employee.save(req.user, Number(req.params.id), req.body || {}) })));
+  app.delete('/api/employees/:id', authenticate, requireAdmin, wrap(async (req, res) => { await employee.remove(req.user, Number(req.params.id)); res.status(204).end(); }));
+  app.put('/api/employees/:id/photo', authenticate, requireEdit('employee'), express.json({ limit: '400kb' }), wrap(async (req, res) => { await employee.setPhoto(req.user, Number(req.params.id), req.body.image); res.json({ ok: true }); }));
+  app.get('/api/employees/:id/photo', authenticate, ev, wrap(async (req, res) => {
+    const ph = await employee.getPhoto(Number(req.params.id));
+    if (!ph) return res.status(404).json({ error: 'no photo' });
+    res.set('Content-Type', ph.mime).set('Cache-Control', 'private, max-age=60').set('X-Content-Type-Options', 'nosniff').send(ph.data);
+  }));
   const sheet = require('./salarysheet');
   app.get('/api/salary/sheet', authenticate, sv, wrap(async (req, res) => res.json(await sheet.getSheet(req.query.month))));
   app.post('/api/salary/sheet', authenticate, sc, wrap(async (req, res) => res.status(201).json(await sheet.createSheet(req.user, (req.body || {}).month))));

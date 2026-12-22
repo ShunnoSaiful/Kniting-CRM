@@ -9,7 +9,7 @@ const fridays = (m) => Array.from({ length: daysInMonth(m) }, (_, i) => i + 1).f
 const MONEY = ['gross', 'ot_allowance', 'double_mc', 'night_bill', 'attendance_bonus', 'mobile_bill', 'deduction'];
 const DAYS = ['dom', 'work_days', 'absent', 'present', 'ot_days'];
 const TEXT = ['name_en', 'name_bn', 'designation'];
-const COLS = `id, position, name_en, name_bn, designation, gross::float8 AS gross, dom, work_days, absent::float8 AS absent, present::float8 AS present, ot_days::float8 AS ot_days,
+const COLS = `id, position, employee_id, to_char(joining_date, 'YYYY-MM-DD') AS joining_date, name_en, name_bn, designation, gross::float8 AS gross, dom, work_days, absent::float8 AS absent, present::float8 AS present, ot_days::float8 AS ot_days,
   ot_allowance::float8 AS ot_allowance, double_mc::float8 AS double_mc, night_bill::float8 AS night_bill, attendance_bonus::float8 AS attendance_bonus, mobile_bill::float8 AS mobile_bill, deduction::float8 AS deduction`;
 
 // Figures derived from the typed cells. Whole taka, as on the client's sheet.
@@ -43,7 +43,14 @@ async function createSheet(actor, month) {
     await c.query(`INSERT INTO salary_sheet (period, created_by) VALUES ($1, $2)`, [`${month}-01`, actor.id]);
     const { rows: [prev] } = await c.query(`SELECT max(period) AS p FROM salary_sheet WHERE period < $1`, [`${month}-01`]);
     let n = 0;
-    if (prev.p) {
+    const { rows: emps } = await c.query(`SELECT id, name_en, name_bn, designation, monthly_salary AS gross, joining_date FROM employee WHERE deleted_at IS NULL AND active ORDER BY lower(name_en), id`);
+    if (emps.length) {
+      for (const e of emps) {
+        n += 1;
+        await c.query(`INSERT INTO salary_row (period, position, employee_id, joining_date, name_en, name_bn, designation, gross, dom, work_days, present, created_by, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::smallint,$10,$9::numeric,$11,$11)`,
+          [`${month}-01`, n, e.id, e.joining_date, e.name_en, e.name_bn, e.designation, e.gross, dom, work, actor.id]);
+      }
+    } else if (prev.p) {
       const { rows } = await c.query(`SELECT name_en, name_bn, designation, gross FROM salary_row WHERE period = $1 AND deleted_at IS NULL ORDER BY position, id`, [prev.p]);
       for (const r of rows) {
         n += 1;
@@ -64,21 +71,27 @@ async function openSheet(c, month) {
 
 async function addRow(actor, month, input = {}) {
   checkMonth(month);
-  const name = String(input.name_en || '').trim();
-  if (!name) throw httpError(400, 'name is required');
   const dom = daysInMonth(month);
   let id;
   await tx(async (c) => {
     await openSheet(c, month);
-    const { rows: [m] } = await c.query(`SELECT COALESCE(max(position), 0) + 1 AS p FROM salary_row WHERE period = $1`, [`${month}-01`]);
-    const gross = Number(input.gross) || 0;
+    let name = String(input.name_en || '').trim(); let nameBn = input.name_bn || null; let desig = input.designation || null; let gross = Number(input.gross) || 0; let join = null; let empId = null;
+    if (input.employee_id) {
+      const { rows: [e] } = await c.query(`SELECT id, name_en, name_bn, designation, monthly_salary::float8 AS gross, joining_date FROM employee WHERE id = $1 AND deleted_at IS NULL`, [Number(input.employee_id)]);
+      if (!e) throw httpError(400, 'that employee does not exist');
+      const { rows: [dup] } = await c.query(`SELECT 1 FROM salary_row WHERE period = $1 AND employee_id = $2 AND deleted_at IS NULL`, [`${month}-01`, e.id]);
+      if (dup) throw httpError(409, 'this employee is already on the sheet');
+      ({ name_en: name, name_bn: nameBn, designation: desig, gross, joining_date: join } = e); empId = e.id;
+    }
+    if (!name) throw httpError(400, 'name is required');
     if (gross < 0) throw httpError(400, 'salary cannot be negative');
+    const { rows: [m] } = await c.query(`SELECT COALESCE(max(position), 0) + 1 AS p FROM salary_row WHERE period = $1`, [`${month}-01`]);
     const { rows: [r] } = await c.query(
-      `INSERT INTO salary_row (period, position, name_en, name_bn, designation, gross, dom, work_days, present, created_by, updated_by)
-       VALUES ($1,$2,$3,$4,$5,$6,$7::smallint,$8,$7::numeric,$9,$9) RETURNING id`,
-      [`${month}-01`, m.p, name, input.name_bn || null, input.designation || null, gross, dom, dom - fridays(month), actor.id]);
+      `INSERT INTO salary_row (period, position, employee_id, joining_date, name_en, name_bn, designation, gross, dom, work_days, present, created_by, updated_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::smallint,$10,$9::numeric,$11,$11) RETURNING id`,
+      [`${month}-01`, m.p, empId, join, name, nameBn, desig, gross, dom, dom - fridays(month), actor.id]);
     id = r.id;
-    await writeAudit(c, { userId: actor.id, table: 'salary_row', rowId: id, action: 'create', newValues: { month, name_en: name, gross } });
+    await writeAudit(c, { userId: actor.id, table: 'salary_row', rowId: id, action: 'create', newValues: { month, name_en: name, gross, employee_id: empId } });
   });
   return id;
 }
@@ -98,6 +111,7 @@ async function updateCell(actor, id, input = {}) {
   await tx(async (c) => {
     const { rows: [before] } = await c.query(`SELECT *, to_char(period, 'YYYY-MM') AS month FROM salary_row WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id]);
     if (!before) throw httpError(404, 'row not found');
+    if (before.employee_id && ['name_en', 'name_bn', 'designation', 'gross', 'dom', 'work_days'].includes(key)) throw httpError(400, 'this comes from the Employee page; change it there');
     await openSheet(c, before.month);
     const patch = { [key]: value };
     if (key === 'absent') patch.present = Math.max(0, Number(before.dom) - value);

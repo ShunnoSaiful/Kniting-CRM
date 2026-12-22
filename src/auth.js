@@ -7,14 +7,14 @@ const SECRET = process.env.JWT_SECRET || 'dev-only-change-me';
 
 const MODULES = [
   'yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery',
-  'bill', 'stat', 'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'monthly_report',
+  'bill', 'stat', 'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'employee', 'monthly_report',
   'party', 'doc', 'users', 'bank',
 ];
 
 // Starting ticks for the three labels. An Admin can change any of them for any user.
 const LABEL_DEFAULTS = {
   store: { modules: ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'store'], money: false },
-  accounts: { modules: ['bill', 'sub_contract', 'expense', 'debit_balance', 'salary', 'stat', 'monthly_report'], money: true },
+  accounts: { modules: ['bill', 'sub_contract', 'expense', 'debit_balance', 'salary', 'employee', 'stat', 'monthly_report'], money: true },
   production: { modules: ['production'], money: false },
 };
 

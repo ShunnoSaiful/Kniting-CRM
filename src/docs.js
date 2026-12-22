@@ -8,7 +8,7 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isN
 
 // Which form fields each section keeps, and which one is the list's Description.
 const SECTIONS = {
-  profile: { fields: ['serial_no', 'machine_type', 'lycra', 'dia', 'gauge', 'feeder', 'capacity', 'brand', 'name', 'position', 'contact'], describe: (d) => [d.name, d.machine_type, d.brand].filter(Boolean).join(' - ') || d.serial_no },
+  profile: { fields: ['serial_no', 'machine_type', 'fabric_type', 'qty', 'lycra', 'dia', 'gauge', 'feeder', 'capacity', 'brand', 'name', 'position', 'contact'], describe: (d) => [d.name, d.machine_type, d.brand].filter(Boolean).join(' - ') || d.serial_no },
   quotation: { fields: ['serial_no', 'category', 'description', 'gauge', 'yarn_category', 'yarn_sub_category', 'remarks', 'price'], describe: (d) => [d.category, d.description].filter(Boolean).join(' - ') },
   notice: { fields: ['description'], describe: (d) => d.description },
 };
@@ -19,6 +19,14 @@ function pickData(section, input) {
   const spec = SECTIONS[section];
   const data = {};
   for (const f of spec.fields) data[f] = text(input[f]);
+  if (section === 'profile') {
+    // Name, Position and Contact number are entered once; the machine fields can be entered many times.
+    const MF = ['serial_no', 'machine_type', 'fabric_type', 'qty', 'lycra', 'dia', 'gauge', 'feeder', 'capacity', 'brand'];
+    const machines = (Array.isArray(input.machines) ? input.machines : []).map((m) => Object.fromEntries(MF.map((k) => [k, text(m && m[k])]))).filter((m) => MF.some((k) => m[k]));
+    if (machines.length) { data.machines = machines; for (const k of MF) data[k] = machines[0][k]; }
+    else if (MF.some((k) => data[k])) data.machines = [Object.fromEntries(MF.map((k) => [k, data[k]]))];
+    delete data.people;
+  }
   if (section === 'notice' && !data.description) throw httpError(400, 'description is required');
   if (section === 'quotation' && !data.description) throw httpError(400, 'description is required');
   if (section === 'profile' && !(data.name || data.machine_type)) throw httpError(400, 'name or machine type is required');
@@ -126,24 +134,89 @@ async function deleteFile(actor, id, reason) {
 }
 
 // ---- LC documents (the user's PDF and the five facts the generated pages need).
+const LC_FIELDS = ['lc_no', 'lc_date', 'contract_nos', 'tenor_days', 'bill_date', 'issuing_bank_name', 'issuing_bank_address', 'issuing_bank_swift', 'issuing_bank_bin',
+  'applicant_name', 'applicant_address', 'applicant_bin', 'applicant_tin', 'beneficiary_bin', 'irc_no', 'hs_code', 'our_bank_name', 'our_bank_address', 'our_bank_swift', 'our_bank_account', 'gross_weight',
+  'lc_open_date', 'lc_acceptance_date', 'maturity_date', 'notify_1', 'notify_2', 'place_loading', 'place_delivery', 'carrier', 'vehicle_no', 'total_carton'];
+const lcData = (input) => Object.fromEntries(LC_FIELDS.map((k) => [k, text(input[k])]));
+
 async function listLc(partyId) {
   const { rows } = await pool.query(
-    `SELECT l.id, l.party_id, p.name_en AS party_name, l.description, l.file_name, l.m_dia, l.f_dia, l.fabric_type, l.buyer, l.order_no, to_char(l.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') AS created_at, u.full_name AS created_by_name
-       FROM lc_doc l JOIN party p ON p.id = l.party_id LEFT JOIN app_user u ON u.id = l.created_by WHERE ($1::bigint IS NULL OR l.party_id = $1) AND l.deleted_at IS NULL ORDER BY l.created_at DESC, l.id DESC`, [partyId || null]);
+    `SELECT l.id, l.party_id, p.name_en AS party_name, l.description, l.file_name, l.m_dia, l.f_dia, l.fabric_type, l.buyer, l.order_no, l.challan_no, l.data->>'lc_no' AS lc_no, l.data->>'lc_open_date' AS lc_open_date, l.data->>'lc_acceptance_date' AS lc_acceptance_date, l.data->>'maturity_date' AS maturity_date,
+            CASE WHEN nullif(l.data->>'maturity_date', '') IS NULL THEN '' WHEN (l.data->>'maturity_date')::date >= (now() AT TIME ZONE 'Asia/Dhaka')::date THEN 'pending' ELSE 'matured' END AS maturity_status,
+            pi.pi_no, to_char(l.doc_date, 'YYYY-MM-DD') AS doc_date, to_char(l.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') AS created_at, u.full_name AS created_by_name
+       FROM lc_doc l JOIN party p ON p.id = l.party_id LEFT JOIN proforma_invoice pi ON pi.id = l.pi_id LEFT JOIN app_user u ON u.id = l.created_by
+      WHERE ($1::bigint IS NULL OR l.party_id = $1) AND l.deleted_at IS NULL
+      ORDER BY CASE WHEN nullif(l.data->>'maturity_date', '') IS NULL THEN 1 WHEN (l.data->>'maturity_date')::date >= (now() AT TIME ZONE 'Asia/Dhaka')::date THEN 0 ELSE 2 END,
+               nullif(l.data->>'maturity_date', '')::date, l.created_at DESC, l.id DESC`, [partyId || null]);
   return rows;
+}
+// The whole set's data: the record, its PI and the party, ready for the pages to be drawn.
+async function getLc(id, co = null) {
+  const { rows: [l] } = await pool.query(
+    `SELECT l.id, l.party_id, l.description, l.file_name, l.m_dia, l.f_dia, l.fabric_type, l.buyer, l.order_no, l.pi_id, l.challan_no, l.data, to_char(l.doc_date, 'YYYY-MM-DD') AS doc_date,
+            p.name_en AS party_name, p.address AS party_address
+       FROM lc_doc l JOIN party p ON p.id = l.party_id WHERE l.id = $1 AND l.deleted_at IS NULL`, [id]);
+  if (!l) throw httpError(404, 'not found');
+  const out = { ...l, pi: l.pi_id ? await getPi(l.pi_id) : null };
+  if (co) out.pages = require('./lcset').buildSet(out, co);
+  return out;
+}
+// What the form starts with: the party's latest LC set (banks, BIN numbers and so on carry over), or nothing.
+async function lcDefaults(partyId) {
+  const { rows: [l] } = await pool.query(`SELECT data FROM lc_doc WHERE party_id = $1 AND deleted_at IS NULL ORDER BY id DESC LIMIT 1`, [partyId]);
+  const p = await partyOrThrow(partyId);
+  const d = l ? { ...l.data } : {};
+  delete d.lc_no; delete d.lc_open_date; delete d.lc_acceptance_date; delete d.maturity_date; delete d.lc_date; delete d.vehicle_no; delete d.bill_date; delete d.total_carton;
+  return { applicant_name: p.name_en, applicant_address: p.address || '', notify_2: [p.name_en, p.address].filter(Boolean).join('\n'), ...Object.fromEntries(Object.entries(d).filter(([, v]) => v)) };
 }
 async function addLc(actor, partyId, input) {
   const { buf } = decodeUpload(input.file, ['application/pdf']);
   await partyOrThrow(partyId);
   const name = cleanName(input.file_name);
   const v = { m_dia: text(input.m_dia), f_dia: text(input.f_dia), fabric_type: text(input.fabric_type), buyer: text(input.buyer), order_no: text(input.order_no) };
-  const description = text(input.description) || name;
+  const data = lcData(input);
+  if (!data.lc_no) throw httpError(400, 'LC number is required');
+  const docDate = isDate(input.doc_date) ? input.doc_date : null;
+  if (!docDate) throw httpError(400, 'date is required');
+  const piId = input.pi_id ? Number(input.pi_id) : null;
+  if (piId) {
+    const { rows: [pi] } = await pool.query(`SELECT 1 FROM proforma_invoice WHERE id = $1 AND party_id = $2 AND deleted_at IS NULL`, [piId, partyId]);
+    if (!pi) throw httpError(400, 'that PI does not belong to this party');
+  }
+  const description = text(input.description) || `LC ${data.lc_no}`;
+  const short = await shortName();
   return tx(async (c) => {
+    // The Delivery Challan number runs on its own serial each year: GWFL/DC/7/2026.
+    const year = Number(docDate.slice(0, 4));
+    const serial = await nextSerial(c, 'lc_challan', String(year));
+    const challanNo = text(input.challan_no) || `${short}/DC/${serial}/${year}`;
     const { rows: [r] } = await c.query(
-      `INSERT INTO lc_doc (party_id, description, file_name, content, m_dia, f_dia, fabric_type, buyer, order_no, created_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING id`,
-      [partyId, description, name, buf, v.m_dia, v.f_dia, v.fabric_type, v.buyer, v.order_no, actor.id]);
-    await writeAudit(c, { userId: actor.id, table: 'lc_doc', rowId: r.id, action: 'create', newValues: { party_id: partyId, description, file_name: name, ...v } });
+      `INSERT INTO lc_doc (party_id, description, file_name, content, m_dia, f_dia, fabric_type, buyer, order_no, pi_id, doc_date, challan_no, challan_serial, data, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING id`,
+      [partyId, description, name, buf, v.m_dia, v.f_dia, v.fabric_type, v.buyer, v.order_no, piId, docDate, challanNo, serial, data, actor.id]);
+    await ensureFolder(c, actor, partyId);
+    await writeAudit(c, { userId: actor.id, table: 'lc_doc', rowId: r.id, action: 'create', newValues: { party_id: partyId, description, file_name: name, pi_id: piId, doc_date: docDate, challan_no: challanNo, ...v, ...data } });
     return Number(r.id);
+  });
+}
+async function updateLc(actor, id, input) {
+  const before = await getLc(id);
+  const v = { m_dia: text(input.m_dia), f_dia: text(input.f_dia), fabric_type: text(input.fabric_type), buyer: text(input.buyer), order_no: text(input.order_no) };
+  const data = lcData(input);
+  if (!data.lc_no) throw httpError(400, 'LC number is required');
+  if (!isDate(input.doc_date)) throw httpError(400, 'date is required');
+  const piId = input.pi_id ? Number(input.pi_id) : null;
+  if (piId) {
+    const { rows: [pi] } = await pool.query(`SELECT 1 FROM proforma_invoice WHERE id = $1 AND party_id = $2 AND deleted_at IS NULL`, [piId, before.party_id]);
+    if (!pi) throw httpError(400, 'that PI does not belong to this party');
+  }
+  const challanNo = text(input.challan_no) || before.challan_no;
+  await tx(async (c) => {
+    await c.query(`UPDATE lc_doc SET m_dia=$2, f_dia=$3, fabric_type=$4, buyer=$5, order_no=$6, pi_id=$7, doc_date=$8, challan_no=$9, data=$10, updated_at=now(), updated_by=$11 WHERE id=$1`,
+      [id, v.m_dia, v.f_dia, v.fabric_type, v.buyer, v.order_no, piId, input.doc_date, challanNo, data, actor.id]);
+    const d = diff({ ...before.data, ...Object.fromEntries(['m_dia', 'f_dia', 'fabric_type', 'buyer', 'order_no', 'doc_date', 'challan_no'].map((k) => [k, before[k]])) },
+      { ...data, ...v, doc_date: input.doc_date, challan_no: challanNo });
+    if (d.changed) await writeAudit(c, { userId: actor.id, table: 'lc_doc', rowId: id, action: 'update', oldValues: d.oldValues, newValues: d.newValues });
   });
 }
 async function getLcFile(id) {
@@ -227,6 +300,7 @@ async function createPi(actor, partyId, input) {
     const { rows: [r] } = await c.query(
       `INSERT INTO proforma_invoice (party_id, pi_no, pi_year, pi_serial, doc_date, data, created_by, updated_by) VALUES ($1,$2,$3,$4,$5,$6,$7,$7) RETURNING id`,
       [partyId, piNo, year, serial, input.doc_date, data, actor.id]);
+    await ensureFolder(c, actor, p.id);
     await writeAudit(c, { userId: actor.id, table: 'proforma_invoice', rowId: r.id, action: 'create', newValues: { pi_no: piNo, party_id: partyId, doc_date: input.doc_date, ...data } });
     return Number(r.id);
   });
@@ -254,8 +328,16 @@ async function folders() {
     `SELECT p.id, p.name_en, p.name_bn,
             (SELECT count(*) FROM proforma_invoice x WHERE x.party_id = p.id AND x.deleted_at IS NULL)::int AS pi_count,
             (SELECT count(*) FROM lc_doc l WHERE l.party_id = p.id AND l.deleted_at IS NULL)::int AS lc_count
-       FROM party p WHERE p.deleted_at IS NULL AND p.active ORDER BY lower(p.name_en)`);
+       FROM lc_folder f JOIN party p ON p.id = f.party_id WHERE p.deleted_at IS NULL AND p.active ORDER BY lower(p.name_en)`);
   return rows;
 }
+// Folders are made on purpose: by Create Folder, or by making a PI / LC inside the party.
+async function ensureFolder(c, actor, partyId) {
+  await c.query('INSERT INTO lc_folder (party_id, created_by) VALUES ($1, $2) ON CONFLICT DO NOTHING', [partyId, actor.id]);
+}
+async function createFolder(actor, partyId) {
+  await partyOrThrow(partyId);
+  await tx(async (c) => ensureFolder(c, actor, partyId));
+}
 
-module.exports = { listRecords, getRecord, createRecord, updateRecord, deleteRecord, quotationRows, listFiles, addFile, getFile, deleteFile, listLc, addLc, getLcFile, deleteLc, piPreview, listPi, getPi, createPi, updatePi, deletePi, folders, partyOrThrow };
+module.exports = { createFolder, listRecords, getRecord, createRecord, updateRecord, deleteRecord, quotationRows, listFiles, addFile, getFile, deleteFile, listLc, getLc, lcDefaults, updateLc, addLc, getLcFile, deleteLc, piPreview, listPi, getPi, createPi, updatePi, deletePi, folders, partyOrThrow };

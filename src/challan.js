@@ -19,7 +19,7 @@ function clean(input, { partial = false } = {}) {
   for (const f of ['vehicle_no', 'remarks', 'received_by', 'receiver_contact']) if (input[f] !== undefined) out[f] = text(input[f]);
   if (input.lines !== undefined || !partial) {
     const lines = (input.lines || []).filter((l) => l && (l.job_id || l.delivery_qty)).map((l) => ({
-      job_id: Number(l.job_id), bag_ctn: text(l.bag_ctn), program_qty: text(l.program_qty) === null ? null : Number(l.program_qty), delivery_qty: Number(l.delivery_qty),
+      job_id: Number(l.job_id), bag_ctn: text(l.bag_ctn), yarn_count: text(l.yarn_count), yarn_brand: text(l.yarn_brand), yarn_lot: text(l.yarn_lot), program_qty: text(l.program_qty) === null ? null : Number(l.program_qty), delivery_qty: Number(l.delivery_qty),
     }));
     if (!lines.length) throw httpError(400, 'add at least one line');
     for (const l of lines) {
@@ -62,7 +62,7 @@ async function checkLines(c, partyId, lines, exceptChallan, kind) {
 async function writeLines(c, id, lines) {
   await c.query('DELETE FROM yarn_movement WHERE challan_id = $1', [id]);
   for (const [i, l] of lines.entries()) {
-    await c.query('INSERT INTO yarn_movement (challan_id, position, job_id, bag_ctn, program_qty, delivery_qty) VALUES ($1,$2,$3,$4,$5,$6)', [id, i + 1, l.job_id, l.bag_ctn, l.program_qty, l.delivery_qty]);
+    await c.query('INSERT INTO yarn_movement (challan_id, position, job_id, bag_ctn, program_qty, delivery_qty, yarn_count, yarn_brand, yarn_lot) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)', [id, i + 1, l.job_id, l.bag_ctn, l.program_qty, l.delivery_qty, l.yarn_count ?? null, l.yarn_brand ?? null, l.yarn_lot ?? null]);
   }
 }
 
@@ -98,11 +98,13 @@ async function getChallan(id) {
       WHERE c.id = $1 AND c.deleted_at IS NULL`, [id]);
   if (!h) throw httpError(404, 'challan not found');
   const { rows: lines } = await pool.query(
-    `SELECT m.job_id, j.job_id AS job_code, m.bag_ctn, m.program_qty::float8 AS program_qty, m.delivery_qty::float8 AS delivery_qty,
+    `SELECT m.job_id, j.job_id AS job_code, m.bag_ctn, m.yarn_count, m.yarn_brand, m.yarn_lot, m.program_qty::float8 AS program_qty, m.delivery_qty::float8 AS delivery_qty,
             j.buyer, j.order_no, j.program_no, j.fabric_type
        FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = $1 ORDER BY m.position`, [id]);
   for (const l of lines) {
-    l.yarn = (await pool.query('SELECT count, brand, lot FROM job_yarn_line WHERE job_id = $1 ORDER BY position', [l.job_id])).rows;
+    l.yarn = l.yarn_count || l.yarn_brand || l.yarn_lot
+      ? [{ count: l.yarn_count, brand: l.yarn_brand, lot: l.yarn_lot }]
+      : (await pool.query('SELECT count, brand, lot FROM job_yarn_line WHERE job_id = $1 ORDER BY position', [l.job_id])).rows;
     const attrs = (await pool.query('SELECT kind, value FROM job_attribute WHERE job_id = $1 ORDER BY kind, position', [l.job_id])).rows;
     l.attributes = {};
     for (const a of attrs) (l.attributes[a.kind] ||= []).push(a.value);
@@ -128,9 +130,9 @@ async function listChallans(kind, { q, limit = 5000, offset = 0 } = {}) {
             (SELECT string_agg(DISTINCT j.buyer, ', ') FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.buyer IS NOT NULL) AS buyer,
             (SELECT string_agg(DISTINCT j.order_no, ', ') FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.order_no IS NOT NULL) AS order_no,
             (SELECT string_agg(DISTINCT j.fabric_type, ', ') FROM yarn_movement m JOIN job j ON j.id = m.job_id WHERE m.challan_id = c.id AND j.fabric_type IS NOT NULL) AS fabric_type,
-            (SELECT string_agg(DISTINCT y.count, ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id WHERE m.challan_id = c.id AND y.count IS NOT NULL) AS yarn_count,
-            (SELECT string_agg(DISTINCT y.brand, ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id WHERE m.challan_id = c.id AND y.brand IS NOT NULL) AS yarn_brand,
-            (SELECT string_agg(DISTINCT y.lot, ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id WHERE m.challan_id = c.id AND y.lot IS NOT NULL) AS yarn_lot
+            (SELECT string_agg(DISTINCT coalesce(m.yarn_count, y.count), ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id AND (m.yarn_count IS NULL OR y.count = m.yarn_count) WHERE m.challan_id = c.id AND coalesce(m.yarn_count, y.count) IS NOT NULL) AS yarn_count,
+            (SELECT string_agg(DISTINCT coalesce(m.yarn_brand, y.brand), ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id AND (m.yarn_brand IS NULL OR y.brand = m.yarn_brand) WHERE m.challan_id = c.id AND coalesce(m.yarn_brand, y.brand) IS NOT NULL) AS yarn_brand,
+            (SELECT string_agg(DISTINCT coalesce(m.yarn_lot, y.lot), ', ') FROM yarn_movement m JOIN job_yarn_line y ON y.job_id = m.job_id AND (m.yarn_lot IS NULL OR y.lot = m.yarn_lot) WHERE m.challan_id = c.id AND coalesce(m.yarn_lot, y.lot) IS NOT NULL) AS yarn_lot
        FROM challan c JOIN party p ON p.id = c.party_id LEFT JOIN app_user au ON au.id = c.approved_by
       WHERE ${where} ORDER BY c.entered_at DESC, c.id DESC LIMIT $${params.length - 1} OFFSET $${params.length}`, params);
   return rows;
@@ -168,11 +170,11 @@ async function updateYarnChallan(actor, id, input, { confirm = false } = {}) {
     const before = await getChallanIn(c, id);
     const p = clean(input, { partial: true });
     const partyId = p.party_id ?? before.party_id;
-    const lines = p.lines ?? before.lines.map((l) => ({ job_id: Number(l.job_id), bag_ctn: l.bag_ctn, program_qty: l.program_qty, delivery_qty: l.delivery_qty }));
+    const lines = p.lines ?? before.lines.map((l) => ({ job_id: Number(l.job_id), bag_ctn: l.bag_ctn, yarn_count: l.yarn_count, yarn_brand: l.yarn_brand, yarn_lot: l.yarn_lot, program_qty: l.program_qty, delivery_qty: l.delivery_qty }));
     const over = await checkLines(c, partyId, lines, id, before.kind);
     if (over.length && !confirm) throw httpError(409, 'more than the stock in hand', { over });
     const flat = (h, ls) => ({ doc_date: h.doc_date, party_id: Number(h.party_id), vehicle_no: h.vehicle_no, remarks: h.remarks, received_by: h.received_by, receiver_contact: h.receiver_contact, lines: ls });
-    const bl = before.lines.map((l) => ({ job_id: Number(l.job_id), bag_ctn: l.bag_ctn, program_qty: l.program_qty, delivery_qty: l.delivery_qty }));
+    const bl = before.lines.map((l) => ({ job_id: Number(l.job_id), bag_ctn: l.bag_ctn, yarn_count: l.yarn_count, yarn_brand: l.yarn_brand, yarn_lot: l.yarn_lot, program_qty: l.program_qty, delivery_qty: l.delivery_qty }));
     const { oldValues, newValues, changed } = diff(flat(before, bl), { ...flat(before, bl), ...p, lines });
     if (!changed) return;
     const cols = Object.keys(newValues).filter((k) => k !== 'lines');
@@ -187,7 +189,7 @@ async function updateYarnChallan(actor, id, input, { confirm = false } = {}) {
 
 async function getChallanIn(c, id) {
   const { rows: [h] } = await c.query("SELECT *, to_char(doc_date, 'YYYY-MM-DD') AS doc_date_s FROM challan WHERE id = $1", [id]);
-  const { rows: lines } = await c.query('SELECT job_id, bag_ctn, program_qty::float8 AS program_qty, delivery_qty::float8 AS delivery_qty FROM yarn_movement WHERE challan_id = $1 ORDER BY position', [id]);
+  const { rows: lines } = await c.query('SELECT job_id, bag_ctn, yarn_count, yarn_brand, yarn_lot, program_qty::float8 AS program_qty, delivery_qty::float8 AS delivery_qty FROM yarn_movement WHERE challan_id = $1 ORDER BY position', [id]);
   return { ...h, doc_date: h.doc_date_s, lines };
 }
 
@@ -201,13 +203,19 @@ async function deleteChallan(actor, id, reason = null) {
 }
 
 // Jobs the entry form can offer, with the kg still in store. Optional party filter.
-async function jobOptions({ q, party_id }, { canSeeRate = false } = {}) {
+async function jobOptions({ q, party_id, via }, { canSeeRate = false } = {}) {
   const params = [];
   let where = 'j.deleted_at IS NULL';
-  if (Number(party_id)) { params.push(Number(party_id)); where += ` AND j.party_id = $${params.length}`; }
+  if (Number(party_id)) {
+    params.push(Number(party_id));
+    // via=sub: also the Jobs whose yarn was delivered to this party as a sub-contractor
+    where += via === 'sub'
+      ? ` AND (j.party_id = $${params.length} OR EXISTS (SELECT 1 FROM yarn_movement m JOIN challan c ON c.id = m.challan_id WHERE m.job_id = j.id AND c.kind = 'yarn_delivery' AND c.party_id = $${params.length} AND c.deleted_at IS NULL))`
+      : ` AND j.party_id = $${params.length}`;
+  }
   if (q) { params.push(q); where += ` AND (j.job_id ILIKE '%' || $${params.length} || '%' OR j.buyer ILIKE '%' || $${params.length} || '%' OR j.order_no ILIKE '%' || $${params.length} || '%')`; }
   const { rows } = await pool.query(
-    `SELECT j.id, j.job_id, j.buyer, j.order_no, j.program_no, j.fabric_type, j.party_id, j.rate::float8 AS rate FROM job j WHERE ${where} ORDER BY j.job_seq DESC LIMIT 20`, params);
+    `SELECT j.id, j.job_id, j.buyer, j.order_no, j.program_no, j.fabric_type, j.party_id, (SELECT name_en FROM party WHERE id = j.party_id) AS party_name_en, j.rate::float8 AS rate FROM job j WHERE ${where} ORDER BY j.job_seq DESC LIMIT 20`, params);
   const stock = await stockOf(pool, rows.map((r) => r.id));
   for (const r of rows) {
     if (!canSeeRate) delete r.rate;

@@ -5,11 +5,11 @@ import Modal from '../components/Modal.jsx';
 import { Inp, Sel } from '../components/Inputs.jsx';
 
 const MODULES = ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'bill', 'stat',
-  'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'monthly_report', 'party', 'doc', 'bank'];
+  'sub_contract', 'production', 'store', 'expense', 'debit_balance', 'salary', 'employee', 'monthly_report', 'party', 'doc', 'bank'];
 // Starting ticks for each label. The Admin can change any of them for any user.
 const LABELS = {
   store: { modules: ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'store'], money: false },
-  accounts: { modules: ['bill', 'sub_contract', 'expense', 'debit_balance', 'salary', 'stat', 'monthly_report'], money: true },
+  accounts: { modules: ['bill', 'sub_contract', 'expense', 'debit_balance', 'salary', 'employee', 'stat', 'monthly_report'], money: true },
   production: { modules: ['production'], money: false },
 };
 const defaultsFor = (label) => (LABELS[label] ? LABELS[label].modules.map((module) => ({ module, can_view: true, can_create: true, can_edit: false, can_print: true, can_see_money: LABELS[label].money })) : []);

@@ -15,6 +15,7 @@ import BillPage from './pages/BillPage.jsx';
 import MonthlyReport from './pages/MonthlyReport.jsx';
 import SubContract from './pages/SubContract.jsx';
 import Stat from './pages/Stat.jsx';
+import Employee from './pages/Employee.jsx';
 import Salary from './pages/Salary.jsx';
 import Expense from './pages/Expense.jsx';
 import Store from './pages/Store.jsx';
@@ -30,17 +31,17 @@ import { UserContext } from './lib/perm.jsx';
 
 // Sidebar order follows the Part 1 requirements. A page is listed only when the user may view it.
 const MENU = ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'bill', 'stat',
-  'sub_contract', 'production', 'store', 'expense', 'salary', 'monthly_report', 'party', 'users', 'settings', 'print_sample', 'signature', 'doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice', 'bank', 'credit_voucher'];
+  'sub_contract', 'production', 'store', 'expense', 'employee', 'salary', 'monthly_report', 'party', 'users', 'settings', 'print_sample', 'signature', 'doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice', 'bank', 'credit_voucher'];
 // The menu keeps the client's order inside each group; the headings only help the eye.
 const GROUPS = [
   ['inventory', ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'stat', 'production', 'store']],
   ['finance', ['bill', 'credit_voucher', 'sub_contract', 'bank', 'expense']],
-  ['hrm', ['salary']],
+  ['hrm', ['employee', 'salary']],
   ['reports', ['monthly_report']],
   ['doc', ['doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice']],
   ['system', ['party', 'users', 'settings', 'signature', 'print_sample']],
 ];
-const BUILT = { bank: BankPage, credit_voucher: CreditPage, doc_profile: (props) => <RecordPage section="profile" {...props} />, doc_quotation: (props) => <RecordPage section="quotation" {...props} />, doc_notice: (props) => <RecordPage section="notice" {...props} />, doc_files: DocFiles, doc_lc: LcPage, monthly_report: MonthlyReport, sub_contract: SubContract, stat: Stat, salary: Salary, expense: Expense, store: Store, production: Production, fabrics_delivery: (props) => <FabricsPage kind="fabrics_delivery" {...props} />, fabrics_received: (props) => <FabricsPage kind="fabrics_received" {...props} />, wastage_delivery: WastagePage, bill: BillPage, yarn_delivery: (props) => <ChallanPage kind="yarn_delivery" {...props} />, yarn_return: (props) => <ChallanPage kind="yarn_return" {...props} />, yarn_received: YarnReceived, signature: Signature, party: Parties, users: Users, settings: Settings, print_sample: PrintSample };
+const BUILT = { employee: Employee, bank: BankPage, credit_voucher: CreditPage, doc_profile: (props) => <RecordPage section="profile" {...props} />, doc_quotation: (props) => <RecordPage section="quotation" {...props} />, doc_notice: (props) => <RecordPage section="notice" {...props} />, doc_files: DocFiles, doc_lc: LcPage, monthly_report: MonthlyReport, sub_contract: SubContract, stat: Stat, salary: Salary, expense: Expense, store: Store, production: Production, fabrics_delivery: (props) => <FabricsPage kind="fabrics_delivery" {...props} />, fabrics_received: (props) => <FabricsPage kind="fabrics_received" {...props} />, wastage_delivery: WastagePage, bill: BillPage, yarn_delivery: (props) => <ChallanPage kind="yarn_delivery" {...props} />, yarn_return: (props) => <ChallanPage kind="yarn_return" {...props} />, yarn_received: YarnReceived, signature: Signature, party: Parties, users: Users, settings: Settings, print_sample: PrintSample };
 
 const GROUP_ICON = { inventory: 'store', finance: 'bill', hrm: 'salary', reports: 'monthly_report', doc: 'doc_files', system: 'settings' };
 
@@ -67,6 +68,11 @@ function Placeholder() {
   return <p className="muted">{t('comingSoon')}</p>;
 }
 
+// Default mark: a bold B on a dark square, used until a logo is uploaded in Settings.
+function BrandMark() {
+  return <svg viewBox="0 0 40 40" width="30" height="30" aria-hidden="true"><rect width="40" height="40" rx="8" fill="#e5484d" /><path d="M8 11h24M8 29h24" stroke="#fff" strokeWidth="3.5" strokeLinecap="round" /><path d="M14 11v18h8a5 5 0 0 0 0-9h-8M14 20h7a4.5 4.5 0 0 0 0-9" fill="none" stroke="#1c1c22" strokeWidth="3.5" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
 export default function App() {
   const { t, lang, setLang } = useI18n();
   const { pathname } = useLocation();
@@ -76,6 +82,8 @@ export default function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [openGroups, setOpenGroups] = useState({});
   const [waiting, setWaiting] = useState(0);
+  const [pending, setPending] = useState([]);
+  const [appLogo, setAppLogo] = useState('');
   const { setColorScheme } = useMantineColorScheme();
   const [dark, setDark] = useState(() => { try { const v = localStorage.getItem('theme'); return v ? v === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } });
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; setColorScheme(dark ? 'dark' : 'light'); try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } }, [dark]);
@@ -88,6 +96,8 @@ export default function App() {
   useEffect(() => {
     if (!user) return;
     api('GET', '/api/dashboard?period=total').then((d) => setWaiting(Number(d.waiting_approval) || 0)).catch(() => {});
+    api('GET', '/api/approvals/pending').then(setPending).catch(() => {});
+    api('GET', '/api/company').then((c) => setAppLogo(c.company_app_logo || '')).catch(() => {});
   }, [user, pathname]);
 
   if (!ready) return null;
@@ -113,7 +123,7 @@ export default function App() {
     <div className={`shell${menuOpen ? ' menu-open' : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
-        <h1>{t('appName')}</h1>
+        <h1 className="brand">{appLogo ? <img src={appLogo} alt="" /> : <BrandMark />}<span>{t('appName')}</span></h1>
         <nav>
           <NavLink to="/" end className={({ isActive }) => `top-link${isActive ? ' active' : ''}`} onClick={() => setMenuOpen(false)}><Icon name="home" />{t('nav.home')}</NavLink>
           {GROUPS.map(([g, items]) => {
@@ -148,7 +158,7 @@ export default function App() {
           <button type="button" className="menu-btn" title={dark ? t('tbLight') : t('tbDark')} aria-label={dark ? t('tbLight') : t('tbDark')} onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} size={20} /></button>
           <Drop cls="notif" button={<><Icon name="bell" size={20} />{waiting > 0 && <i>{waiting > 99 ? '99+' : waiting}</i>}</>} iconBtn>
             <div className="drop-name">{t('tbNotif')}</div>
-            {waiting > 0 && may('fabrics_delivery') ? <NavLink to="/fabrics_delivery">{waiting} {t('tbWaiting')}</NavLink> : <div className="none">{t('tbNoNotif')}</div>}
+            {pending.length ? pending.map((p) => <NavLink key={p.id} to={`/${p.kind}?open=${p.id}`}>{p.challan_no} — {p.party} <small>{t('needsApproval')}</small></NavLink>) : <div className="none">{t('tbNoNotif')}</div>}
           </Drop>
           <Drop button={<span className="who"><i className="avatar">{(user.full_name || '?').trim().slice(0, 1).toUpperCase()}</i><span className="who-name">{user.full_name}</span></span>}>
             <div className="drop-name">{user.full_name}<small>{user.is_admin ? 'Admin' : user.username}</small></div>
