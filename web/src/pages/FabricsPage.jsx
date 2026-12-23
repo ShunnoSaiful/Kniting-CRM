@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import StatStrip from '../components/StatStrip.jsx';
+import { todayDhaka, sumBy, fmt } from '../lib/stats.js';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
@@ -44,11 +47,18 @@ export default function FabricsPage({ kind, user }) {
   return (
     <section>
       <div className="toolbar">
-        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('add'), () => setDialog({ type: 'form' })]]} />
       </div>
       {rowError && <p role="alert" className="error">{rowError}</p>}
+      <StatStrip items={[
+        { label: t('stTotalChallans'), value: fmt(rows.length, 0), icon: 'fabrics_delivery', sub: t('stAllTime') },
+        { label: t('stTotalQty'), value: `${fmt(sumBy(rows, (r) => r.total_qty))} kg`, icon: 'store', tone: 'info' },
+        { label: t('stBilled'), value: fmt(rows.filter((r) => r.bill_type === 'bill').length, 0), icon: 'bill', tone: 'ok' },
+        { label: t('stNotBilled'), value: fmt(rows.filter((r) => r.bill_type !== 'bill').length, 0), icon: 'doc_notice', tone: 'warn' },
+        { label: t('stToday'), value: fmt(rows.filter((r) => r.doc_date === todayDhaka()).length, 0), icon: 'sub_contract', tone: 'violet', sub: todayDhaka() },
+      ]} />
       <DataTable
+        quick={[{ key: 'bill', label: t('stBilled'), test: (r) => r.bill_type === 'bill' }, { key: 'nobill', label: t('stNotBilled'), test: (r) => r.bill_type !== 'bill' }]}
         columns={[
           { key: 'no', label: outgoing ? t('challanNo') : t('senderChallan'), render: (r) => (outgoing ? r.challan_no : r.external_challan_no) },
           { key: 'doc_date', label: t('date') },
@@ -174,19 +184,12 @@ function Form({ kind, api_, id, onClose, onSaved }) {
           <Field label={t('date')} type="date" value={form.doc_date} onChange={set('doc_date')} required />
           <PartyPicker label={t('party')} value={form.party_id} valueLabel={form.party_label}
             onChange={(pid, label) => { setForm({ ...form, party_id: pid, party_label: label }); if (pid !== form.party_id) setLines([BLANK()]); }} />
-          {incoming
-            ? <Field label={t('senderChallan')} value={form.external_challan_no} onChange={set('external_challan_no')} />
-            : <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />}
+          {incoming && <Field label={t('senderChallan')} value={form.external_challan_no} onChange={set('external_challan_no')} />}
           <label>{t('billType')}
             <Sel value={form.bill_type} onChange={set('bill_type')}>
               {Object.entries(BILL_LABEL).map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </Sel>
           </label>
-          {incoming && <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />}
-          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
-          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
-          {incoming && <Field label={t('referenceBill')} value={form.reference_bill_no} onChange={set('reference_bill_no')} />}
-          <div className="span-all"><Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} /></div>
         </div>
         <div className="lines-box tall">
           <table className="lines">
@@ -207,6 +210,13 @@ function Form({ kind, api_, id, onClose, onSaved }) {
         <div className="lines-foot">
           <button type="button" className="secondary" onClick={() => setLines([...lines, BLANK()])}>+ {t('addJobLine')}</button>
           <span className="total">{t('total')}: <strong>{kg(total)}</strong> kg</span>
+        </div>
+        <div className="grid4">
+          <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
+          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
+          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
+          {incoming && <Field label={t('referenceBill')} value={form.reference_bill_no} onChange={set('reference_bill_no')} />}
+          <div className="span-all"><Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} /></div>
         </div>
         {paid && (
           <div className="warning" role="alert">

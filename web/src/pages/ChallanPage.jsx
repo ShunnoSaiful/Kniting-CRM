@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import StatStrip from '../components/StatStrip.jsx';
+import { todayDhaka, sumBy, fmt } from '../lib/stats.js';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
@@ -37,10 +40,17 @@ export default function ChallanPage({ kind, user }) {
   return (
     <section>
       <div className="toolbar">
-        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('add'), () => setDialog({ type: 'form' })]]} />
       </div>
+      <StatStrip items={[
+        { label: t('stTotalChallans'), value: fmt(rows.length, 0), icon: kind, sub: t('stAllTime') },
+        { label: t('stApproved'), value: fmt(rows.filter((r) => r.approved).length, 0), icon: 'check', tone: 'ok' },
+        { label: t('stAwait'), value: fmt(rows.filter((r) => !r.approved).length, 0), icon: 'doc_notice', tone: 'warn', sub: t('needsApproval') },
+        { label: t('stTotalQty'), value: `${fmt(sumBy(rows, (r) => r.total_qty))} kg`, icon: 'store', tone: 'info' },
+        { label: t('stToday'), value: fmt(rows.filter((r) => r.doc_date === todayDhaka()).length, 0), icon: 'sub_contract', tone: 'violet', sub: todayDhaka() },
+      ]} />
       <DataTable
+        quick={[{ key: 'ok', label: t('stApproved'), test: (r) => !!r.approved }, { key: 'no', label: t('stNotApproved'), test: (r) => !r.approved }]}
         columns={[
           { key: 'challan_no', label: t('challanNo') },
           { key: 'doc_date', label: t('date') },
@@ -128,10 +138,6 @@ function Form({ kind, api_, id, onClose, onSaved }) {
           <Field label={t('date')} type="date" value={form.doc_date} onChange={set('doc_date')} required />
           <PartyPicker label={t('party')} value={form.party_id} valueLabel={form.party_label}
             onChange={(pid, label) => { setForm({ ...form, party_id: pid, party_label: label }); if (pid !== form.party_id && kind !== 'yarn_delivery') setLines([BLANK()]); }} />
-          <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
-          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
-          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
-          <div className="span-all"><Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} /></div>
         </div>
         <div className="lines-box tall">
           <table className="lines">
@@ -160,6 +166,12 @@ function Form({ kind, api_, id, onClose, onSaved }) {
           <button type="button" className="secondary" onClick={() => setLines([...lines, BLANK()])}>+ {t('addJobLine')}</button>
           <span className="total">{t('total')}: <strong>{kg(total)}</strong> kg</span>
         </div>
+        <div className="grid4">
+          <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
+          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
+          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
+          <div className="span-all"><Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} /></div>
+                </div>
         {over && (
           <div className="warning" role="alert">
             <strong>{t('overTitle')}</strong>

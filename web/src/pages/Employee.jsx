@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import StatStrip from '../components/StatStrip.jsx';
+import { todayDhaka, sumBy, fmt } from '../lib/stats.js';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { api, ApiError, fetchImageUrl } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { useList } from '../hooks.js';
@@ -31,9 +34,14 @@ export default function Employee({ user }) {
   return (
     <section>
       <div className="toolbar">
-        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('add'), () => setDialog({ type: 'form' })]]} />
       </div>
+      <StatStrip items={[
+        { label: t('stEmployees'), value: fmt(rows.length, 0), icon: 'users', sub: t('stAllTime') },
+        { label: t('stTotalSalary'), value: `৳ ${fmt(sumBy(rows, (r) => r.salary), 0)}`, icon: 'salary', tone: 'ok' },
+        { label: t('stAvgSalary'), value: `৳ ${fmt(rows.length ? sumBy(rows, (r) => r.salary) / rows.length : 0, 0)}`, icon: 'salary', tone: 'info' },
+        { label: t('stDesignations'), value: fmt(new Set(rows.map((r) => r.designation).filter(Boolean)).size, 0), icon: 'roles', tone: 'violet' },
+      ]} />
       <DataTable
         columns={[
           { key: 'photo', label: '', render: (r) => (r.has_photo ? <Photo id={r.id} /> : <span className="emp-photo empty" />) },

@@ -98,6 +98,7 @@ async function addRow(actor, month, input = {}) {
 
 // One cell. Changing days keeps the sheet's rule: Present = DOM - Absent, unless Present itself is what was typed.
 async function updateCell(actor, id, input = {}) {
+  if (['name_en', 'name_bn', 'designation', 'gross', 'dom', 'work_days', 'joining_date'].some((k) => k in input)) throw httpError(400, 'name, designation, salary, joining date, days of month and work days come from the Employee page; change them there');
   const keys = Object.keys(input).filter((k) => [...TEXT, ...MONEY, ...DAYS].includes(k));
   if (keys.length !== 1) throw httpError(400, 'change one cell at a time');
   const key = keys[0];
@@ -111,7 +112,6 @@ async function updateCell(actor, id, input = {}) {
   await tx(async (c) => {
     const { rows: [before] } = await c.query(`SELECT *, to_char(period, 'YYYY-MM') AS month FROM salary_row WHERE id = $1 AND deleted_at IS NULL FOR UPDATE`, [id]);
     if (!before) throw httpError(404, 'row not found');
-    if (before.employee_id && ['name_en', 'name_bn', 'designation', 'gross', 'dom', 'work_days'].includes(key)) throw httpError(400, 'this comes from the Employee page; change it there');
     await openSheet(c, before.month);
     const patch = { [key]: value };
     if (key === 'absent') patch.present = Math.max(0, Number(before.dom) - value);

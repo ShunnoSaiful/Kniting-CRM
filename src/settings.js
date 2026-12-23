@@ -3,7 +3,7 @@ const { writeAudit } = require('./audit');
 
 // Settings the Admin can change. 'secret' keys are never sent back to the browser.
 const KEYS = {
-  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {}, company_app_logo: {},
+  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {}, company_app_logo: {}, company_app_name: {}, company_app_show_name: {}, company_theme_color: {}, company_theme_font: {}, company_theme_font_size: {}, company_theme_font_color: {},
   smtp_host: {}, smtp_port: {}, smtp_secure: {}, smtp_user: {}, smtp_pass: { secret: true }, mail_from: {},
 };
 
@@ -45,6 +45,11 @@ async function update(user, body) {
     const isJpg = bytes[0] === 0xff && bytes[1] === 0xd8;
     if (!(m[1] === 'png' ? isPng : isJpg)) throw err('the logo file is not a real picture');
   }
+  for (const k of ['company_theme_color', 'company_theme_font_color']) {
+    if (changes[k] && !/^#[0-9a-fA-F]{6}$/.test(changes[k])) throw err('colours must look like #1d5fd0');
+  }
+  if (changes.company_theme_font && !['noto', 'noto_bn', 'system', 'serif', 'mono'].includes(changes.company_theme_font)) throw err('unknown font');
+  if (changes.company_theme_font_size && !(/^\d{2}$/.test(changes.company_theme_font_size) && Number(changes.company_theme_font_size) >= 12 && Number(changes.company_theme_font_size) <= 20)) throw err('font size must be between 12 and 20');
   if (changes.smtp_port && !/^\d{1,5}$/.test(changes.smtp_port)) throw err('port must be a number');
   if (changes.mail_from && !/^[^\s@]+@[^\s@]+$|^.+<[^\s@]+@[^\s@]+>$/.test(changes.mail_from)) throw err('sender address is not valid');
   await tx(async (c) => {

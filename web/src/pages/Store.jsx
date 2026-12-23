@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Modal from '../components/Modal.jsx';
@@ -81,7 +82,7 @@ function Items({ user, cat }) {
         <label className="check"><Inp type="checkbox" checked={low} onChange={(e) => setLow(e.target.checked)} /> {t('stOnlyLow')}</label>
         <span style={{ flex: 1 }} />
         {canCreate && <button className="secondary" onClick={() => setDialog({ type: 'item' })}>{t('stNewItem')}</button>}
-        {canCreate && <button onClick={() => setDialog({ type: 'move' })}>{t('stMove')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('stMove'), () => setDialog({ type: 'move' })]]} />
       </div>
       {data && (
         <div className="stat-cards">

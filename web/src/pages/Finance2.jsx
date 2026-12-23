@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Modal from '../components/Modal.jsx';
@@ -53,8 +54,7 @@ export function BankPage({ user }) {
         <Tabs tab={tab} setTab={setTab} items={[['accounts', t('bkAccounts')], ['txns', t('bkTxns')]]} />
         <div className="toolbar">
           <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-          {canCreate && <button type="button" onClick={() => setDialog({ type: 'bank' })}>+ {t('bkAddBank')}</button>}
-          {canCreate && <button type="button" onClick={() => setDialog({ type: 'txn' })}>{t('bkDepWd')}</button>}
+          <HeadTabs show={canCreate} actions={[[t('bkAddBank'), () => setDialog({ type: 'bank' })], [t('bkDepWd'), () => setDialog({ type: 'txn' })]]} />
         </div>
       </div>
       {tab === 'accounts' ? (
@@ -146,7 +146,7 @@ export function CreditPage({ user }) {
   }
   return (
     <section>
-      <Tabs tab={tab} setTab={setTab} items={[['list', t('crList')], ...(canCreate ? [['create', t('crCreate')]] : [])]} />
+      <HeadTabs items={[{ label: t('crList'), on: tab === 'list', onClick: () => setTab('list') }, ...(canCreate ? [{ label: `+ ${t('crCreate')}`, on: tab === 'create', onClick: () => setTab('create') }] : [])]} />
       {tab === 'list' ? (
         <>
           <div className="toolbar"><Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} /></div>

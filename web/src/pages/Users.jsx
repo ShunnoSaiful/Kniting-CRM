@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Modal from '../components/Modal.jsx';
@@ -23,14 +24,14 @@ export default function Users() {
 
   return (
     <section>
-      <div className="toolbar"><button onClick={() => setDialog({})}>{t('add')}</button></div>
+      <HeadTabs actions={[[t('add'), () => setDialog({})]]} />
       <table>
-        <thead><tr><th>{t('username')}</th><th>{t('fullName')}</th><th>{t('email')}</th><th>{t('label')}</th><th>{t('active')}</th><th>{t('actions')}</th></tr></thead>
+        <thead><tr><th>{t('username')}</th><th>{t('fullName')}</th><th>{t('email')}</th><th>{t('position')}</th><th>{t('active')}</th><th>{t('actions')}</th></tr></thead>
         <tbody>
           {rows.map((u) => (
             <tr key={u.id} className={u.active ? '' : 'muted'}>
               <td>{u.username}</td><td>{u.full_name}</td><td>{u.email}</td>
-              <td>{u.is_admin ? 'Admin' : u.label ? t(u.label) : t('none')}</td>
+              <td>{u.is_admin ? 'Admin' : u.position || t('none')}</td>
               <td>{u.active ? t('active') : t('inactive')}</td>
               <td className="actions"><button className="link" onClick={() => setDialog({ id: u.id })}>{t('edit')}</button></td>
             </tr>
@@ -44,18 +45,20 @@ export default function Users() {
 
 function UserDialog({ id, onClose, onSaved }) {
   const { t } = useI18n();
-  const [form, setForm] = useState({ username: '', password: '', full_name: '', email: '', language: 'bn', label: '', active: true, is_authorizer: false });
+  const [form, setForm] = useState({ username: '', password: '', full_name: '', email: '', language: 'bn', label: '', position: '', active: true, is_authorizer: false });
   const [perms, setPerms] = useState([]);
   const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [positions, setPositions] = useState([]);
+  useEffect(() => { api('GET', '/api/users/positions').then(setPositions).catch(() => {}); }, []);
   const set = (k) => (e) => setForm({ ...form, [k]: e.target.value });
 
   useEffect(() => {
     if (!id) return;
     api('GET', `/api/users/${id}`).then(({ permissions, is_admin, ...u }) => {
-      setForm({ ...u, email: u.email ?? '', label: u.label ?? '' });
+      setForm({ ...u, email: u.email ?? '', label: u.label ?? '', position: u.position ?? '' });
       setPerms(permissions);
       setIsAdmin(is_admin);
     });
@@ -68,16 +71,24 @@ function UserDialog({ id, onClose, onSaved }) {
     setPerms([...perms.filter((x) => x.module !== m), next]);
   }
 
+  const KEYS5 = ['can_view', 'can_create', 'can_edit', 'can_print', 'can_see_money'];
+  const blank = (m) => ({ module: m, can_view: false, can_create: false, can_edit: false, can_print: false, can_see_money: false });
+  const rowAll = (m) => KEYS5.every((k) => permFor(m)?.[k]);
+  const allOn = MODULES.every(rowAll);
+  // Select all (or none) in one row, or in the whole table.
+  function setRow(m, on) { setPerms([...perms.filter((x) => x.module !== m), { ...blank(m), ...Object.fromEntries(KEYS5.map((k) => [k, on])) }]); }
+  function setAll(on) { setPerms(MODULES.map((m) => ({ ...blank(m), ...Object.fromEntries(KEYS5.map((k) => [k, on])) }))); }
+
   async function save(e) {
     e.preventDefault();
     setError('');
     try {
       let userId = id;
       if (id) {
-        await api('PUT', `/api/users/${id}`, { full_name: form.full_name, email: form.email, language: form.language, label: form.label, active: form.active, is_authorizer: form.is_authorizer });
+        await api('PUT', `/api/users/${id}`, { full_name: form.full_name, email: form.email, language: form.language, label: form.label, position: form.position, active: form.active, is_authorizer: form.is_authorizer });
         if (!isAdmin) await api('PUT', `/api/users/${id}/permissions`, { permissions: perms.filter((p) => p.can_view || p.can_create || p.can_edit || p.can_print || p.can_see_money) });
       } else {
-        const body = { ...form, label: form.label || null, permissions: perms.length ? perms.filter((p) => p.can_view || p.can_create || p.can_edit || p.can_print || p.can_see_money) : undefined };
+        const body = { ...form, label: form.label || null, position: form.position || null, permissions: perms.length ? perms.filter((p) => p.can_view || p.can_create || p.can_edit || p.can_print || p.can_see_money) : undefined };
         delete body.active;
         userId = (await api('POST', '/api/users', body)).id;
       }
@@ -106,7 +117,15 @@ function UserDialog({ id, onClose, onSaved }) {
           <label className="inline"><Inp type="checkbox" checked={!!form.is_authorizer} onChange={(e) => setForm({ ...form, is_authorizer: e.target.checked })} /> {t('authorizer')}</label>
           {!isAdmin && (
             <>
-              <label>{t('label')}
+              <label>{t('position')}
+                <Sel value={form.position} onChange={set('position')}>
+                  <option value="">{t('none')}</option>
+                  {form.position && !positions.includes(form.position) && <option value={form.position}>{form.position}</option>}
+                  {positions.map((p) => <option key={p} value={p}>{p}</option>)}
+                </Sel>
+              </label>
+              {positions.length === 0 && <p className="muted">{t('positionHint')}</p>}
+              <label>{t('permPreset')}
                 <Sel value={form.label} onChange={set('label')}>
                   <option value="">{t('none')}</option>
                   {Object.keys(LABELS).map((l) => <option key={l} value={l}>{t(l)}</option>)}
@@ -115,7 +134,7 @@ function UserDialog({ id, onClose, onSaved }) {
               <button type="button" className="link" onClick={() => setPerms(defaultsFor(form.label))}>{t('applyLabel')}</button>
               <h3>{t('permissions')}</h3>
               <table className="perm">
-                <thead><tr><th></th><th>{t('canView')}</th><th>{t('canCreate')}</th><th>{t('canEdit')}</th><th>{t('canPrint')}</th><th>{t('canMoney')}</th></tr></thead>
+                <thead><tr><th><label className="inline"><Inp type="checkbox" checked={allOn} onChange={(e) => setAll(e.target.checked)} /> {t('selectAll')}</label></th><th>{t('canView')}</th><th>{t('canCreate')}</th><th>{t('canEdit')}</th><th>{t('canPrint')}</th><th>{t('canMoney')}</th><th>{t('selectRow')}</th></tr></thead>
                 <tbody>
                   {MODULES.map((m) => (
                     <tr key={m}>
@@ -123,6 +142,7 @@ function UserDialog({ id, onClose, onSaved }) {
                       {['can_view', 'can_create', 'can_edit', 'can_print', 'can_see_money'].map((k) => (
                         <td key={k}><Inp type="checkbox" checked={!!permFor(m)?.[k]} onChange={() => toggle(m, k)} aria-label={`${t(`nav.${m}`)} ${k}`} /></td>
                       ))}
+                      <td><Inp type="checkbox" checked={rowAll(m)} onChange={(e) => setRow(m, e.target.checked)} aria-label={`${t(`nav.${m}`)} ${t('selectRow')}`} /></td>
                     </tr>
                   ))}
                 </tbody>

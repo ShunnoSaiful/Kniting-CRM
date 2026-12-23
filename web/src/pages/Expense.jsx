@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
@@ -60,7 +61,7 @@ function CashBook({ user }) {
         <span style={{ flex: 1 }} />
         {user.is_admin && <button className="secondary" onClick={() => setDialog({ type: 'cats' })}>{t('exCategories')}</button>}
         <PrintGate><button className="secondary" onClick={() => window.print()}>{t('print')}</button></PrintGate>
-        {canCreate && <button onClick={() => setDialog({ type: 'entry', kind: 'expense' })}>{t('exAddExpense')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('exAddExpense'), () => setDialog({ type: 'entry', kind: 'expense' })]]} />
       </div>
       <table>
         <thead><tr><th>{t('date')}</th><th>{t('exDesc')}</th><th className="num">{t('exCostAmt')}</th><th className="num">{t('exTotalCostAmt')}</th><th className="num">{t('exReceived')}</th><th className="num">{t('exBalance')}</th><th /></tr></thead>

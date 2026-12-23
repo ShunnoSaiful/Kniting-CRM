@@ -3,7 +3,8 @@ import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Field from '../components/Field.jsx';
 import { compressImage } from '../lib/image.js';
-import { Inp } from '../components/Inputs.jsx';
+import { applyTheme, FONT_CHOICES } from '../lib/theme.js';
+import { Inp, Sel } from '../components/Inputs.jsx';
 
 // Admin-only: company details for the print header, and the mail server used for password-reset emails.
 export default function Settings() {
@@ -32,7 +33,8 @@ export default function Settings() {
     e.preventDefault();
     try {
       const { smtp_pass_set, ...body } = f;
-      setF(await api('PUT', '/api/settings', body));
+      const saved = await api('PUT', '/api/settings', body);
+      setF(saved); applyTheme(saved);
       say(t('saved'));
     } catch (err) { say(err instanceof ApiError ? err.message : String(err)); }
   }
@@ -66,6 +68,26 @@ export default function Settings() {
         <div className="logo-row">
           <label className="file-btn">{t('stAppLogo')}<Inp type="file" accept="image/png,image/jpeg" hidden onChange={pickAppLogo} /></label>
           {f.company_app_logo ? <><img src={f.company_app_logo} alt="" className="logo-preview" /><button type="button" className="secondary" onClick={() => setF({ ...f, company_app_logo: '' })}>{t('delete')}</button></> : <span className="muted">PNG / JPEG, 300 KB</span>}
+        </div>
+        <Field label={t('stAppName')} value={f.company_app_name} onChange={set('company_app_name')} placeholder="BackslashERP" />
+        <label className="check-row"><input type="checkbox" checked={f.company_app_show_name !== '0'} onChange={(e) => setF({ ...f, company_app_show_name: e.target.checked ? '1' : '0' })} /> {t('stAppShowName')}</label>
+        <h3>{t('stTheme')}</h3>
+        <div className="theme-row">
+          <label>{t('stThemeColor')}<Inp type="color" value={f.company_theme_color || '#2b2be3'} onChange={(e) => { setF({ ...f, company_theme_color: e.target.value }); applyTheme({ ...f, company_theme_color: e.target.value }); }} /></label>
+          <label>{t('stThemeFontColor')}<Inp type="color" value={f.company_theme_font_color || '#1b2430'} onChange={(e) => { setF({ ...f, company_theme_font_color: e.target.value }); applyTheme({ ...f, company_theme_font_color: e.target.value }); }} /></label>
+          <label>{t('stThemeFont')}
+            <Sel value={f.company_theme_font || ''} onChange={(e) => { setF({ ...f, company_theme_font: e.target.value }); applyTheme({ ...f, company_theme_font: e.target.value }); }}>
+              <option value="">{t('stThemeDefault')}</option>
+              {FONT_CHOICES.map((k) => <option key={k} value={k}>{t(`font_${k}`)}</option>)}
+            </Sel>
+          </label>
+          <label>{t('stThemeSize')}
+            <Sel value={f.company_theme_font_size || ''} onChange={(e) => { setF({ ...f, company_theme_font_size: e.target.value }); applyTheme({ ...f, company_theme_font_size: e.target.value }); }}>
+              <option value="">{t('stThemeDefault')}</option>
+              {[12, 13, 14, 15, 16, 17, 18, 20].map((n) => <option key={n} value={String(n)}>{n} px</option>)}
+            </Sel>
+          </label>
+          <button type="button" className="secondary" onClick={() => { const z = { ...f, company_theme_color: '', company_theme_font: '', company_theme_font_size: '', company_theme_font_color: '' }; setF(z); applyTheme(z); }}>{t('stThemeReset')}</button>
         </div>
         <h3>{t('mailServer')}</h3>
         <Field label={t('smtpHost')} value={f.smtp_host} onChange={set('smtp_host')} placeholder="smtp.example.com" />

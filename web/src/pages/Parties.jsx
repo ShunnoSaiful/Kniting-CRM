@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import StatStrip from '../components/StatStrip.jsx';
+import { todayDhaka, sumBy, fmt } from '../lib/stats.js';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { useList } from '../hooks.js';
@@ -23,9 +26,13 @@ export default function Parties({ user }) {
   return (
     <section>
       <div className="toolbar">
-        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('add'), () => setDialog({ type: 'form' })]]} />
       </div>
+      <StatStrip items={[
+        { label: t('stParties'), value: fmt(rows.length, 0), icon: 'party', sub: t('stAllTime') },
+        showMoney && { label: t('receivable'), value: `৳ ${fmt(sumBy(rows, (r) => r.opening_receivable), 2)}`, icon: 'bill', tone: 'ok' },
+        showMoney && { label: t('payable'), value: `৳ ${fmt(sumBy(rows, (r) => r.opening_payable), 2)}`, icon: 'expense', tone: 'warn' },
+      ]} />
       <DataTable
         columns={[
           { key: 'name_en', label: t('nameEn') },

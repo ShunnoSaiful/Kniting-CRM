@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import Modal from '../components/Modal.jsx';
@@ -36,7 +37,7 @@ export default function Production({ user }) {
         <span style={{ flex: 1 }} />
         <PrintGate><button className="secondary" onClick={() => window.print()}>{t('print')}</button></PrintGate>
         {user.is_admin && <button className="secondary" onClick={() => setDialog({ type: 'machines' })}>{t('machines')}</button>}
-        {canCreate && <button onClick={() => setDialog({ type: 'entry' })}>{t('add')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('add'), () => setDialog({ type: 'entry' })]]} />
       </div>
       {rep && (
         <div className="stat-cards">

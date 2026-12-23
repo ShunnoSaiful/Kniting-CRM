@@ -25,7 +25,7 @@ const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).cat
 
 function createApp() {
   const app = express();
-  app.use((req, res, next) => (req.path === '/api/me/signature' || /^\/api\/employees\/\d+\/photo$/.test(req.path) || (req.method === 'POST' && (req.path === '/api/doc/files' || req.path === '/api/doc/lc')) ? next() : express.json()(req, res, next)));
+  app.use((req, res, next) => (req.path === '/api/me/signature' || req.path === '/api/settings' || /^\/api\/employees\/\d+\/photo$/.test(req.path) || (req.method === 'POST' && (req.path === '/api/doc/files' || req.path === '/api/doc/lc')) ? next() : express.json()(req, res, next)));
 
   app.post('/api/login', wrap(async (req, res) => {
     const result = await auth.login(req.body.username, req.body.password);
@@ -46,6 +46,7 @@ function createApp() {
     res.json({ ok: true });
   }));
 
+  app.get('/api/users/positions', authenticate, requireAdmin, wrap(async (req, res) => res.json(await users.positions())));
   app.get('/api/users', authenticate, requireAdmin, wrap(async (req, res) => res.json(await users.listUsers())));
   app.get('/api/users/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await users.getUser(Number(req.params.id)))));
   app.put('/api/users/:id', authenticate, requireAdmin, wrap(async (req, res) => res.json(await users.updateUser(req.user, Number(req.params.id), req.body))));
@@ -90,7 +91,7 @@ function createApp() {
 
   // Settings: Admin only, except the company header which any signed-in user can read (for printing).
   app.get('/api/settings', authenticate, requireAdmin, wrap(async (req, res) => res.json(await settings.getPublic())));
-  app.put('/api/settings', authenticate, requireAdmin, wrap(async (req, res) => res.json(await settings.update(req.user, req.body))));
+  app.put('/api/settings', authenticate, requireAdmin, express.json({ limit: '1mb' }), wrap(async (req, res) => res.json(await settings.update(req.user, req.body))));
   app.get('/api/company', authenticate, wrap(async (req, res) => res.json(await settings.getCompany())));
   app.post('/api/settings/test-email', authenticate, requireAdmin, wrap(async (req, res) => {
     const to = req.body.to;

@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { createPortal } from 'react-dom';
 import { api, ApiError, getToken } from '../api.js';
 import { useI18n } from '../i18n.jsx';
@@ -59,7 +60,7 @@ export function RecordPage({ section, user }) {
       <div className="toolbar">
         <span style={{ flex: 1 }} />
         {section === 'quotation' && <PrintGate><button className="secondary" onClick={printList}>{t('dcPrintList')}</button></PrintGate>}
-        {canCreate(user) && <button onClick={() => setDialog({ type: 'form' })}>{t(spec.create)}</button>}
+        <HeadTabs show={!!canCreate(user)} actions={[[t(spec.create), () => setDialog({ type: 'form' })]]} />
       </div>
       <DataTable
         columns={[
@@ -273,7 +274,7 @@ export function DocFiles({ user }) {
   useEffect(() => { load(); }, []);
   return (
     <section>
-      <div className="toolbar"><span style={{ flex: 1 }} />{canCreate(user) && <button onClick={() => setDialog({ type: 'upload' })}>{t('dcUpload')}</button>}</div>
+      <HeadTabs show={!!canCreate(user)} actions={[[t('dcUpload'), () => setDialog({ type: 'upload' })]]} />
       <DataTable
         columns={[{ key: 'description', label: t('dcDescription') }, { key: 'created_at', label: t('dcCreated'), render: (r) => day(r.created_at) }, { key: 'created_by_name', label: t('dcBy') }]}
         rows={rows}
@@ -346,8 +347,7 @@ export function LcPage({ user }) {
         {tab === 'folders' && <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />}
         <span style={{ flex: 1 }} />
         {canDo(user, 'party', 'can_create') && <button className="secondary" onClick={() => setAsk('folder')}>{t('dcCreateFolder')}</button>}
-        {canCreate(user) && <button onClick={() => setAsk('pi')}>{t('dcCreatePi')}</button>}
-        {canCreate(user) && <button onClick={() => setAsk('lc')}>{t('dcCreateLc')}</button>}
+        <HeadTabs show={!!canCreate(user)} actions={[[t('dcCreatePi'), () => setAsk('pi')], [t('dcCreateLc'), () => setAsk('lc')]]} />
       </div>
       <div className="page-tabs">
         {tabs.map(([k, label, n]) => <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? '' : 'secondary'} onClick={() => setTab(k)}>{label} ({n})</button>)}
@@ -488,8 +488,7 @@ function PartyFolder({ party, user, onBack, start }) {
         <button className="secondary" onClick={onBack}>← {t('dcBack')}</button>
         <h3 style={{ margin: 0 }}>{lang === 'bn' && party.name_bn ? party.name_bn : party.name_en}</h3>
         <span style={{ flex: 1 }} />
-        {canCreate(user) && <button onClick={() => setDialog({ type: 'pi' })}>{t('dcCreatePi')}</button>}
-        {canCreate(user) && <button onClick={() => setDialog({ type: 'lc' })}>{t('dcCreateLc')}</button>}
+        <HeadTabs show={!!canCreate(user)} actions={[[t('dcCreatePi'), () => setDialog({ type: 'pi' })], [t('dcCreateLc'), () => setDialog({ type: 'lc' })]]} />
       </div>
       <div className="toolbar" role="tablist">
         <button role="tab" aria-selected={tab === 'pi'} className={tab === 'pi' ? '' : 'secondary'} onClick={() => setTab('pi')}>PI ({pis.length})</button>

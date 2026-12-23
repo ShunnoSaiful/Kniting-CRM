@@ -3,7 +3,6 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
-import Icon from '../components/Icon.jsx';
 import Pie from '../components/Pie.jsx';
 import { useGet } from '../hooks.js';
 
@@ -18,6 +17,7 @@ const CARDS = [
 const TILE = { yarn_stock: ['store', '#efe5ff', '#7c3aed'], fabrics_stock: ['fabrics_delivery', '#e5eaff', '#2b2be3'], total_bill: ['bill', '#e0f7ec', '#16a34a'], total_payment: ['salary', '#e5f0ff', '#2563eb'],
   total_expense: ['expense', '#ffeadb', '#ea580c'], total_production: ['production', '#fde7f3', '#db2777'], production_amount: ['stat', '#e7e5ff', '#4f46e5'], wastage_qty: ['wastage_delivery', '#fff3d6', '#d97706'],
   wastage_amount: ['wastage_delivery', '#fde9e9', '#dc2626'], waiting_approval: ['doc_notice', '#e0f2fe', '#0284c7'] };
+const GROUPS = [['hmGStock', ['yarn_stock', 'fabrics_stock', 'waiting_approval']], ['hmGMoney', ['total_bill', 'total_payment', 'total_expense']], ['hmGProd', ['total_production', 'production_amount', 'wastage_qty', 'wastage_amount']]];
 const AMOUNT_PIE = ['total_bill', 'total_payment', 'total_expense', 'production_amount', 'wastage_amount'];
 const KG_PIE = ['yarn_stock', 'fabrics_stock', 'total_production', 'wastage_qty'];
 const LABEL = { total_bill: 'hmTotalBill', total_payment: 'hmTotalPayment', total_expense: 'hmTotalExpense', production_amount: 'hmProdAmount', wastage_amount: 'hmWastageAmount',
@@ -43,20 +43,27 @@ export default function Home({ user }) {
         <h3>{t('hmHello')}, {user.full_name}</h3>
         <p className="muted">{d.from ? `${d.from}${d.to !== d.from ? ` → ${d.to.slice(0, 7) === d.from.slice(0, 7) && period === 'month' ? d.from.slice(0, 7) : d.to}` : ''}` : t('hmAllTime')}</p>
       </div>
-      <div className="toolbar" role="tablist">
-        {PERIODS.map(([k, l]) => <button key={k} role="tab" aria-selected={period === k} className={period === k ? '' : 'secondary'} onClick={() => setPeriod(k)}>{t(l)}</button>)}
+      <div className="seg" role="tablist">
+        {PERIODS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={period === k} onClick={() => setPeriod(k)}>{t(l)}</button>)}
       </div>
       {cards.length === 0 ? <p className="muted">{t('hmNone')}</p> : (
-        <div className="kpis">
-          {cards.map(([k, label, to, unit]) => (
-            <Link key={k} to={to} className="kpi">
-              <span className="kpi-txt">
-                <span className="kpi-label">{t(label)}{(k === 'yarn_stock' || k === 'fabrics_stock') ? ` (${t('hmNow')})` : ''}</span>
-                <strong>{unit === 'tk' ? '৳ ' : ''}{num(d[k], unit === 'kg' ? 3 : 2)}{unit === 'kg' ? ' kg' : ''}</strong>
-              </span>
-              <span className="kpi-ic" style={{ background: TILE[k]?.[1], color: TILE[k]?.[2] }}><Icon name={TILE[k]?.[0] || 'stat'} size={26} /></span>
-            </Link>
-          ))}
+        <div className="ledgers">
+          {GROUPS.map(([g, keys]) => {
+            const rows = cards.filter(([k]) => keys.includes(k));
+            if (!rows.length) return null;
+            return (
+              <section key={g} className="ledger">
+                <h4>{t(g)}</h4>
+                {rows.map(([k, label, to, unit]) => (
+                  <Link key={k} to={to} className="ledger-row">
+                    <span className="lbl">{t(label)}{(k === 'yarn_stock' || k === 'fabrics_stock') ? ` (${t('hmNow')})` : ''}</span>
+                    <span className="lead" />
+                    <strong>{unit === 'tk' ? '৳ ' : ''}{num(d[k], unit === 'kg' ? 3 : 2)}{unit === 'kg' && <small>kg</small>}</strong>
+                  </Link>
+                ))}
+              </section>
+            );
+          })}
         </div>
       )}
       {d.knitting_balance && (

@@ -6,18 +6,29 @@ const mailer = require('./mailer');
 
 const httpError = (status, message) => Object.assign(new Error(message), { status });
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
-const EDITABLE = ['full_name', 'email', 'language', 'label', 'active', 'is_authorizer'];
+const EDITABLE = ['full_name', 'email', 'language', 'label', 'position', 'active', 'is_authorizer'];
+
+// A position must be one that an employee has in the Employee table.
+async function checkPosition(c, position) {
+  const { rows } = await c.query('SELECT 1 FROM employee WHERE deleted_at IS NULL AND lower(btrim(designation)) = lower(btrim($1)) LIMIT 1', [position]);
+  if (!rows[0]) throw httpError(400, 'the position must be a designation from the Employee table');
+}
+
+async function positions() {
+  const { rows } = await pool.query("SELECT DISTINCT btrim(designation) AS position FROM employee WHERE deleted_at IS NULL AND btrim(coalesce(designation, '')) <> '' ORDER BY 1");
+  return rows.map((r) => r.position);
+}
 
 async function listUsers() {
   const { rows } = await pool.query(
-    `SELECT id, username, full_name, email, language, label, is_admin, active, is_authorizer, (signature_image IS NOT NULL) AS has_signature FROM app_user WHERE deleted_at IS NULL ORDER BY is_admin DESC, lower(username)`
+    `SELECT id, username, full_name, email, language, label, position, is_admin, active, is_authorizer, (signature_image IS NOT NULL) AS has_signature FROM app_user WHERE deleted_at IS NULL ORDER BY is_admin DESC, lower(username)`
   );
   return rows;
 }
 
 async function getUser(id) {
   const { rows } = await pool.query(
-    'SELECT id, username, full_name, email, language, label, is_admin, active, is_authorizer, (signature_image IS NOT NULL) AS has_signature FROM app_user WHERE id = $1 AND deleted_at IS NULL', [id]);
+    'SELECT id, username, full_name, email, language, label, position, is_admin, active, is_authorizer, (signature_image IS NOT NULL) AS has_signature FROM app_user WHERE id = $1 AND deleted_at IS NULL', [id]);
   if (!rows[0]) throw httpError(404, 'user not found');
   const perms = await pool.query('SELECT module, can_view, can_create, can_edit, can_print, can_see_money FROM user_permission WHERE user_id = $1 ORDER BY module', [id]);
   return { ...rows[0], permissions: perms.rows };
@@ -35,6 +46,7 @@ async function updateUser(actor, id, input) {
     if ('is_authorizer' in patch && typeof patch.is_authorizer !== 'boolean') throw httpError(400, 'is_authorizer must be true or false');
     if (patch.active === false) patch.is_authorizer = false; // a deactivated user can no longer approve
     if (patch.language && !['bn', 'en'].includes(patch.language)) throw httpError(400, 'language must be bn or en');
+    if (patch.position && patch.position !== before.position) await checkPosition(c, patch.position);
     if (patch.label && !['store', 'accounts', 'production'].includes(patch.label)) throw httpError(400, 'unknown label');
     const { oldValues, newValues, changed } = diff(before, patch);
     if (!changed) return;
@@ -133,4 +145,4 @@ async function listAuthorizers() {
   return rows;
 }
 
-module.exports = { setSignature, removeSignature, getSignature, listAuthorizers, listUsers, getUser, updateUser, setPassword, requestReset, resetPassword, MODULES };
+module.exports = { setSignature, removeSignature, getSignature, listAuthorizers, listUsers, positions, getUser, updateUser, setPassword, requestReset, resetPassword, MODULES };

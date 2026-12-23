@@ -50,15 +50,19 @@ async function userFromToken(token) {
 }
 
 // Admin creates a user and ticks what the user may do. Label defaults are applied, then overrides.
-async function createUser(actor, { username, password, full_name, email = null, language = 'bn', label = null, is_admin = false, permissions }) {
+async function createUser(actor, { username, password, full_name, email = null, language = 'bn', label = null, position = null, is_admin = false, permissions }) {
   // There is one Admin, created at set-up. Nobody else can be made an Admin.
   if (is_admin) throw Object.assign(new Error('there is only one Admin'), { status: 400 });
   if (!password || password.length < 8) throw Object.assign(new Error('password must be at least 8 characters'), { status: 400 });
   return tx(async (c) => {
+    if (position) {
+      const ok = await c.query('SELECT 1 FROM employee WHERE deleted_at IS NULL AND lower(btrim(designation)) = lower(btrim($1)) LIMIT 1', [position]);
+      if (!ok.rows[0]) throw Object.assign(new Error('the position must be a designation from the Employee table'), { status: 400 });
+    }
     const { rows } = await c.query(
-      `INSERT INTO app_user (username, password_hash, full_name, email, language, label, created_by, updated_by)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING id, username, full_name, email, language, label, is_admin`,
-      [username, await hashPassword(password), full_name, email || null, language, label, actor.id]
+      `INSERT INTO app_user (username, password_hash, full_name, email, language, label, position, created_by, updated_by)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8) RETURNING id, username, full_name, email, language, label, position, is_admin`,
+      [username, await hashPassword(password), full_name, email || null, language, label, position || null, actor.id]
     );
     const user = rows[0];
     const def = label ? LABEL_DEFAULTS[label] : null;

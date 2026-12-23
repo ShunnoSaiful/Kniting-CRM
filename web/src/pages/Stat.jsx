@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Inp } from '../components/Inputs.jsx';
+import ReportHead from '../components/ReportHead.jsx';
 
 const kg = (n) => (n === null || n === undefined ? '' : Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 }));
 const ddmmyy = (iso) => { const [y, m, d] = iso.split('-'); return `${d}.${m}.${y.slice(2)}`; };
@@ -36,8 +37,12 @@ export default function Stat() {
     return () => clearTimeout(id);
   }, [f]);
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  // One party in the list (or typed in the Party filter) names the report.
+  const names = [...new Set((rows || []).map((r) => String(r.party_name_en || '').trim()).filter(Boolean))];
+  const partyName = names.length === 1 ? names[0] : '';
   return (
     <section>
+      <ReportHead title={t('rpYarn')} party={partyName} />
       <div className="toolbar">
         {[['job', 'stJobF'], ['party', 'stPartyF'], ['buyer', 'stBuyerF'], ['order', 'stOrderF'], ['program', 'stProgramF']].map(([k, l]) => (
           <Inp key={k} value={f[k]} onChange={set(k)} placeholder={t(l)} aria-label={t(l)} style={{ maxWidth: 150 }} />

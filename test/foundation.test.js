@@ -1109,44 +1109,44 @@ test('salary table: create month, edit cells, add employee, finalize locks it', 
   const made = await api('POST', '/api/salary/sheet', { token: admin, body: { month: '2026-10' } });
   assert.equal(made.status, 201, JSON.stringify(made.body));
   assert.equal((await api('POST', '/api/salary/sheet', { token: admin, body: { month: '2026-10' } })).status, 409);
-  const add = await api('POST', '/api/salary/sheet/2026-10/rows', { token: admin, body: { name_en: 'Moktar', designation: 'Operator', gross: 33000 } });
+  const emp = await api('POST', '/api/employees', { token: admin, body: { name_en: 'Moktar', designation: 'Operator', salary: 33000, joining_date: '2026-01-10' } });
+  const add = await api('POST', '/api/salary/sheet/2026-10/rows', { token: admin, body: { employee_id: emp.body.id } });
   assert.equal(add.status, 201, JSON.stringify(add.body));
   const id = add.body.id;
   let sheet = (await api('GET', '/api/salary/sheet?month=2026-10', { token: admin })).body;
-  let r = sheet.rows[0];
+  let r = sheet.rows.find((x) => x.id === id);
   assert.deepEqual([r.dom, r.work_days, r.present, r.per_day, r.total_salary, r.total_amount], [31, 26, 31, 1065, 33000, 33000]);
-  // click the salary cell and change it
-  r = (await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { gross: 31000 } })).body;
-  assert.equal(r.total_amount, 31000);
+  // name, designation, gross, joining date, DOM and work days cannot be edited in the sheet
+  for (const k of ['name_en', 'designation', 'gross', 'dom', 'work_days']) assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { [k]: k === 'name_en' || k === 'designation' ? 'X' : 5 } })).status, 400, k);
   // absent 2 -> present follows
   r = (await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { absent: 2 } })).body;
   assert.equal(r.present, 29);
-  assert.equal(r.total_salary, 29000);
+  assert.equal(r.total_salary, 30871);
   r = (await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { night_bill: 360 } })).body;
   r = (await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { deduction: 100 } })).body;
-  assert.equal(r.total_amount, 29000 + 360 - 100);
-  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { gross: -5 } })).status, 400);
-  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { gross: 1, absent: 1 } })).status, 400);
-  // next month copies the names and salaries, nothing else
+  assert.equal(r.total_amount, 30871 + 360 - 100);
+  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { night_bill: -5 } })).status, 400);
+  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { night_bill: 1, absent: 1 } })).status, 400);
+  // next month takes the active employees, nothing else carries over
   await api('POST', '/api/salary/sheet', { token: admin, body: { month: '2026-11' } });
-  const nov = (await api('GET', '/api/salary/sheet?month=2026-11', { token: admin })).body;
-  assert.deepEqual([nov.rows[0].name_en, nov.rows[0].gross, nov.rows[0].night_bill, nov.rows[0].dom, nov.rows[0].work_days], ['Moktar', 31000, 0, 30, 26]);
+  const nov = (await api('GET', '/api/salary/sheet?month=2026-11', { token: admin })).body.rows.find((x) => x.name_en === 'Moktar');
+  assert.deepEqual([nov.gross, nov.night_bill, nov.dom, nov.work_days, nov.joining_date], [33000, 0, 30, 26, '2026-01-10']);
   // finalize: locked for everyone, reopen restores
   assert.equal((await api('POST', '/api/salary/sheet/2026-10/finalize', { token: admin })).body.status, 'final');
-  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { gross: 1 } })).status, 409);
+  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { night_bill: 1 } })).status, 409);
   assert.equal((await api('POST', '/api/salary/sheet/2026-10/rows', { token: admin, body: { name_en: 'X' } })).status, 409);
   assert.equal((await api('POST', '/api/salary/sheet/2026-10/reopen', { token: admin })).body.status, 'draft');
-  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { gross: 32000 } })).status, 200);
+  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: admin, body: { night_bill: 2 } })).status, 200);
   // a non-Admin with the Salary create tick can edit a draft but not finalize or delete
   await api('POST', '/api/users', { token: admin, body: { username: 'acc1', password: 'pw123456', full_name: 'Acc', label: 'accounts' } });
   const acc = await signIn('acc1', 'pw123456');
   const perm = (await api('GET', '/api/users', { token: admin })).body.find((u) => u.username === 'acc1');
   await api('PUT', `/api/users/${perm.id}`, { token: admin, body: { permissions: { salary: { can_view: true, can_create: true, can_see_money: true } } } });
-  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: acc, body: { gross: 32500 } })).status, 200);
+  assert.equal((await api('PATCH', `/api/salary/rows/${id}`, { token: acc, body: { night_bill: 3 } })).status, 200);
   assert.equal((await api('POST', '/api/salary/sheet/2026-10/finalize', { token: acc })).status, 403);
   assert.equal((await api('DELETE', `/api/salary/rows/${id}`, { token: acc })).status, 403);
   assert.equal((await api('DELETE', `/api/salary/rows/${id}`, { token: admin })).status, 204);
-  assert.equal((await api('GET', '/api/salary/sheet?month=2026-10', { token: admin })).body.rows.length, 0);
+  assert.equal((await api('GET', '/api/salary/sheet?month=2026-10', { token: admin })).body.rows.find((x) => x.id === id), undefined);
 });
 
 test('pending-bill challans are listed per party and can be billed right now', async () => {
@@ -1463,4 +1463,25 @@ test('sub-contract: fabrics come back from the party that got the yarn; yarn lin
   assert.equal((await api('GET', `/api/job-options?party_id=${sub.id}`, { token: a })).body.some((o) => o.id === jid), false);
   const pend = (await api('GET', '/api/approvals/pending', { token: a })).body;
   assert.ok(pend.some((p) => p.id === yd.body.id && p.kind === 'yarn_delivery'));
+});
+
+test('user Position comes from the Employee table; theme settings are checked', async () => {
+  const a = await signIn('admin', 'secret1');
+  await api('POST', '/api/employees', { token: a, body: { name_en: 'Pos Person', designation: 'Knitting Master', salary: 20000, joining_date: '2026-02-01' } });
+  const list = await api('GET', '/api/users/positions', { token: a });
+  assert.deepEqual(list.body, ['Knitting Master']);
+  const bad = await api('POST', '/api/users', { token: a, body: { username: 'posbad', password: 'password1', full_name: 'Pos Bad', position: 'Astronaut' } });
+  assert.equal(bad.status, 400);
+  const ok = await api('POST', '/api/users', { token: a, body: { username: 'posok', password: 'password1', full_name: 'Pos Ok', position: 'Knitting Master' } });
+  assert.equal(ok.status, 201, JSON.stringify(ok.body));
+  assert.equal((await api('GET', `/api/users/${ok.body.id}`, { token: a })).body.position, 'Knitting Master');
+  assert.equal((await api('PUT', `/api/users/${ok.body.id}`, { token: a, body: { position: 'Nope' } })).status, 400);
+  // theme
+  assert.equal((await api('PUT', '/api/settings', { token: a, body: { company_theme_color: 'red' } })).status, 400);
+  assert.equal((await api('PUT', '/api/settings', { token: a, body: { company_theme_font: 'comic' } })).status, 400);
+  assert.equal((await api('PUT', '/api/settings', { token: a, body: { company_theme_font_size: '40' } })).status, 400);
+  const good = await api('PUT', '/api/settings', { token: a, body: { company_theme_color: '#117744', company_theme_font: 'serif', company_theme_font_size: '16', company_theme_font_color: '#222222' } });
+  assert.equal(good.status, 200, JSON.stringify(good.body));
+  assert.equal((await api('GET', '/api/company', { token: a })).body.company_theme_color, '#117744');
+  await api('PUT', '/api/settings', { token: a, body: { company_theme_color: '', company_theme_font: '', company_theme_font_size: '', company_theme_font_color: '' } });
 });

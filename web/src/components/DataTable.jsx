@@ -1,10 +1,12 @@
 import { PrintGate } from '../lib/perm.jsx';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel, getSortedRowModel, useReactTable } from '@tanstack/react-table';
 import Icon from './Icon.jsx';
 import { Inp, DateField } from './Inputs.jsx';
 import { Children, cloneElement, isValidElement } from 'react';
 import { useI18n } from '../i18n.jsx';
+import { queryClient } from '../queryClient.js';
 
 // Plain text of a cell, also when the column renders JSX (used by the filter and the sort).
 const flat = (v) => (v == null || v === false ? '' : Array.isArray(v) ? v.map(flat).join(' ') : typeof v === 'object' ? flat(v.props?.children) : String(v));
@@ -39,10 +41,35 @@ function withIcons(node) {
   });
 }
 
+
+const DENSITY = ['compact', 'normal', 'comfortable'];
+const loadJson = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const saveJson = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+
+// Small drop-down that closes when you click outside it.
+function Pop({ button, children, cls = '', align = 'left' }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const off = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', off); document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  return (
+    <div className={`dt-pop ${cls}`} ref={ref}>
+      {button(open, () => setOpen(!open))}
+      {open && <div className={`dt-menu ${align}`}>{typeof children === 'function' ? children(() => setOpen(false)) : children}</div>}
+    </div>
+  );
+}
+
 // columns: [{ key, label, num?, render?(row) }]. Money columns pass num so they right-align.
 // rowActions(row) returns the buttons for the Actions column (View, Edit, Delete, Print).
-// Built on TanStack Table: sorting, per-column filter, column chooser and paging all come from it.
-export default function DataTable({ columns, rows, rowActions, empty, rowClass, pageSize = 50 }) {
+// quick: [{ key, label, test(row) }] adds "All 77 | Active 27 ..." chips with counts above the table.
+// Built on TanStack Table: sorting, per-column filter, column chooser, selection and paging come from it.
+export default function DataTable({ columns, rows, rowActions, empty, rowClass, pageSize = 25, quick, id: tableId }) {
   const { t } = useI18n();
   const allCols = columns.filter(Boolean);
   const latest = useRef(allCols);
@@ -57,32 +84,47 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
     filterFn: 'includesString',
     meta: { num: !!c.num },
   })), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const storeKey = `dt:${tableId || window.location.pathname}`;
   const [sorting, setSorting] = useState([]);
   const [search, setSearch] = useState('');
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [columnFilters, setColumnFilters] = useState([]);
   const [columnVisibility, setColumnVisibility] = useState({});
+  const [rowSelection, setRowSelection] = useState({});
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize });
+  const [quickKey, setQuickKey] = useState('all');
+  const [density, setDensity] = useState(() => loadJson('dt:density', 'normal'));
+  const [full, setFull] = useState(false);
+  const [views, setViews] = useState(() => loadJson(`${storeKey}:views`, []));
+  const [viewName, setViewName] = useState('');
+  const [stamp, setStamp] = useState(() => new Date());
+  const searchRef = useRef(null);
   const dateKey = useMemo(() => {
     for (const c of latest.current) {
       for (const r of rows.slice(0, 20)) { const v = flat(c.render ? c.render(r) : r[c.key]).trim(); if (v && toIso(v)) return c.key; }
     }
     return null;
   }, [rows, sig]); // eslint-disable-line react-hooks/exhaustive-deps
+  const quickCounts = useMemo(() => (quick || []).map((q) => rows.filter(q.test).length), [rows, quick]);
   const shown = useMemo(() => {
-    if (!dateKey || (!from && !to)) return rows;
-    const col = latest.current.find((x) => x.key === dateKey);
-    return rows.filter((r) => { const d = toIso(flat(col.render ? col.render(r) : r[dateKey])); return d && (!from || d >= from) && (!to || d <= to); });
-  }, [rows, dateKey, from, to]);
+    let out = rows;
+    const q = quick?.find((x) => x.key === quickKey);
+    if (q) out = out.filter(q.test);
+    if (dateKey && (from || to)) {
+      const col = latest.current.find((x) => x.key === dateKey);
+      out = out.filter((r) => { const d = toIso(flat(col.render ? col.render(r) : r[dateKey])); return d && (!from || d >= from) && (!to || d <= to); });
+    }
+    return out;
+  }, [rows, dateKey, from, to, quick, quickKey]);
   const table = useReactTable({
-    data: shown, columns: defs, state: { sorting, globalFilter: search, columnFilters, columnVisibility, pagination },
-    onSortingChange: setSorting, onGlobalFilterChange: setSearch, globalFilterFn: 'includesString', onColumnFiltersChange: setColumnFilters, onColumnVisibilityChange: setColumnVisibility, onPaginationChange: setPagination,
+    data: shown, columns: defs, state: { sorting, globalFilter: search, columnFilters, columnVisibility, pagination, rowSelection },
+    onSortingChange: setSorting, onGlobalFilterChange: setSearch, globalFilterFn: 'includesString', onColumnFiltersChange: setColumnFilters, onColumnVisibilityChange: setColumnVisibility, onPaginationChange: setPagination, onRowSelectionChange: setRowSelection,
+    enableRowSelection: true,
     getCoreRowModel: getCoreRowModel(), getSortedRowModel: getSortedRowModel(), getFilteredRowModel: getFilteredRowModel(), getPaginationRowModel: getPaginationRowModel(),
     getRowId: (r, i) => String(r.id ?? i), autoResetPageIndex: false,
   });
-  const [panel, setPanel] = useState(null); // 'cols' | 'filter'
-  const [menu, setMenu] = useState(null); // { id, x, y } of the open ⋮ menu
+  const [menu, setMenu] = useState(null); // { id, x, y } of the open ⋮ menu (rows with many actions)
   const tbl = useRef(null);
   useEffect(() => {
     if (!menu) return undefined;
@@ -91,14 +133,29 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
     document.addEventListener('mousedown', off); window.addEventListener('scroll', close, true); window.addEventListener('resize', close);
     return () => { document.removeEventListener('mousedown', off); window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
   }, [menu]);
+  // Ctrl/⌘ + K jumps to the search box; Esc leaves full screen.
+  useEffect(() => {
+    const k = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); searchRef.current?.focus(); }
+      if (e.key === 'Escape' && full) setFull(false);
+    };
+    document.addEventListener('keydown', k);
+    return () => document.removeEventListener('keydown', k);
+  }, [full]);
+  const size = pagination.pageSize;
   const total = table.getFilteredRowModel().rows.length;
-  const pages = Math.max(1, Math.ceil(total / pageSize));
+  const pages = Math.max(1, Math.ceil(total / size));
   const page = Math.min(pagination.pageIndex, pages - 1);
   useEffect(() => { if (pagination.pageIndex > pages - 1) setPagination((p) => ({ ...p, pageIndex: 0 })); }, [pages, pagination.pageIndex]);
   const goto = (i) => setPagination((p) => ({ ...p, pageIndex: i }));
-  const exportCsv = () => {
-    const lines = [...tbl.current.querySelectorAll('tr')].map((tr) => [...tr.children].filter((c) => !c.classList.contains('actions') && c.tagName !== 'TH' || (c.tagName === 'TH' && c.textContent !== t('actions')))
-      .map((c) => `"${c.innerText.replace(/\s+/g, ' ').trim().replace(/"/g, '""')}"`).join(','));
+  const pageRows = table.getRowModel().rows;
+  const chosen = Object.keys(rowSelection).length;
+
+  const exportCsv = (onlyChosen) => {
+    const cols = table.getVisibleLeafColumns();
+    const src = onlyChosen ? table.getSelectedRowModel().rows : table.getFilteredRowModel().rows;
+    const esc = (v) => `"${String(v ?? '').replace(/\s+/g, ' ').trim().replace(/"/g, '""')}"`;
+    const lines = [cols.map((c) => esc(typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id)).join(','), ...src.map((r) => cols.map((c) => esc(r.getValue(c.id))).join(','))];
     const url = URL.createObjectURL(new Blob(['\ufeff' + lines.join('\r\n')], { type: 'text/csv' }));
     const a = document.createElement('a'); a.href = url; a.download = 'list.csv'; a.click(); URL.revokeObjectURL(url);
   };
@@ -124,88 +181,200 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
     return any ? Math.round(sum * 1000) / 1000 : undefined;
   }), [visible, table.getFilteredRowModel().rows]); // eslint-disable-line react-hooks/exhaustive-deps
   const hasTotals = totals.some((v) => typeof v === 'number');
+  const label = (c) => (typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id);
   const activeFilters = columnFilters.filter((f) => f.value).length;
+  const anyActive = !!(search || from || to || activeFilters);
+  const clearAll = () => { setSearch(''); setFrom(''); setTo(''); setColumnFilters([]); setSorting([]); setQuickKey('all'); goto(0); };
+  const refresh = () => { queryClient.invalidateQueries(); setStamp(new Date()); };
+  const hhmm = stamp.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
+
+  // views: the search, filters, sort, columns, quick chip and date range under a name, kept in this browser
+  const saveView = () => {
+    const name = viewName.trim(); if (!name) return;
+    const next = [...views.filter((v) => v.name !== name), { name, search, from, to, columnFilters, sorting, columnVisibility, quickKey, density }];
+    setViews(next); saveJson(`${storeKey}:views`, next); setViewName('');
+  };
+  const applyView = (v) => { setSearch(v.search || ''); setFrom(v.from || ''); setTo(v.to || ''); setColumnFilters(v.columnFilters || []); setSorting(v.sorting || []); setColumnVisibility(v.columnVisibility || {}); setQuickKey(v.quickKey || 'all'); if (v.density) setDensity(v.density); goto(0); };
+  const dropView = (name) => { const next = views.filter((v) => v.name !== name); setViews(next); saveJson(`${storeKey}:views`, next); };
+  const setDens = (d) => { setDensity(d); saveJson('dt:density', d); };
+
+  // Export menu lives in the page title row, next to the Add button.
+  const [slot, setSlot] = useState(null);
+  useLayoutEffect(() => { setSlot(document.getElementById('head-export')); }, []);
+  const exportMenu = slot && createPortal(
+    <Pop cls="dt-export" align="right" button={(open, toggle) => <button type="button" className="secondary with-caret" onClick={toggle} aria-expanded={open}><Icon name="csv" size={16} />{t('tbExport')}<Icon name="chevron" size={12} /></button>}>
+      {(close) => (
+        <>
+          <button type="button" onClick={() => { exportCsv(false); close(); }}><Icon name="csv" size={15} />CSV ({total})</button>
+          {chosen > 0 && <button type="button" onClick={() => { exportCsv(true); close(); }}><Icon name="csv" size={15} />CSV — {t('tbSelected')} ({chosen})</button>}
+          <PrintGate><button type="button" onClick={() => { window.print(); close(); }}><Icon name="printer" size={15} />{t('print')}</button></PrintGate>
+        </>
+      )}
+    </Pop>, slot);
+
+  const numbered = (() => {
+    const out = []; const near = new Set([0, pages - 1, page - 1, page, page + 1].filter((n) => n >= 0 && n < pages));
+    let last = -1; [...near].sort((a, b) => a - b).forEach((n) => { if (n - last > 1) out.push('…' + n); out.push(n); last = n; });
+    return out;
+  })();
+  const rowActs = (r) => (rowActions ? Children.toArray(withIcons(rowActions(r))) : []);
+
   return (
-    <>
-    <div className="tbl-tools no-print">
-      <Inp className="t-search" size="xs" list={listId} value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('tbSearch')} aria-label={t('tbSearch')} />
-      <datalist id={listId}>{suggestions.map((v) => <option key={v} value={v} />)}</datalist>
-      {dateKey && <><DateField size="xs" label={t('tbFrom')} value={from} onChange={(e) => setFrom(e.target.value)} /><DateField size="xs" label={t('tbTo')} value={to} onChange={(e) => setTo(e.target.value)} />{(from || to) && <button type="button" className="t-text" onClick={() => { setFrom(''); setTo(''); }}>{t('tbClear')}</button>}</>}
-      <span className="grow" />
-      <div className="tool-wrap">
-        <button type="button" className={`t-text${activeFilters ? ' on' : ''}`} onClick={() => setPanel(panel === 'filter' ? null : 'filter')}>{t('tbFilter')}{activeFilters ? ` (${activeFilters})` : ''}</button>
-        {panel === 'filter' && (
-          <div className="tool-panel" onMouseLeave={() => setPanel(null)}>
-            {table.getAllLeafColumns().map((c) => (
-              <Inp key={c.id} label={typeof c.columnDef.header === 'string' ? c.columnDef.header : c.id} size="xs" value={c.getFilterValue() ?? ''} onChange={(e) => c.setFilterValue(e.target.value || undefined)} />
-            ))}
-            <button type="button" className="secondary" onClick={() => setColumnFilters([])}>{t('tbClear')}</button>
+    <div className={`dt${full ? ' full' : ''}`} data-density={density}>
+      {exportMenu}
+      <div className="tbl-tools no-print">
+        <div className="dt-search">
+          <Icon name="search" size={16} />
+          <input ref={searchRef} list={listId} value={search} onChange={(e) => { setSearch(e.target.value); goto(0); }} placeholder={t('tbSearch')} aria-label={t('tbSearch')} />
+          <kbd>Ctrl K</kbd>
+        </div>
+        <datalist id={listId}>{suggestions.map((v) => <option key={v} value={v} />)}</datalist>
+        <Pop cls="dt-views" button={(open, toggle) => <button type="button" className="t-text" onClick={toggle}><Icon name="bookmark" size={15} />{t('tbViews')}<Icon name="chevron" size={12} /></button>}>
+          <div className="dt-menu-h">{t('tbViews')}</div>
+          {views.length === 0 && <div className="dt-none">{t('tbNoViews')}</div>}
+          {views.map((v) => (
+            <div key={v.name} className="dt-view"><button type="button" onClick={() => applyView(v)}>{v.name}</button><button type="button" className="x" aria-label={t('delete')} onClick={() => dropView(v.name)}>×</button></div>
+          ))}
+          <div className="dt-save">
+            <input value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder={t('tbViewName')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveView(); } }} />
+            <button type="button" onClick={saveView} disabled={!viewName.trim()}>{t('save')}</button>
           </div>
-        )}
-      </div>
-      <div className="tool-wrap">
-        <button type="button" className="t-text" onClick={() => setPanel(panel === 'cols' ? null : 'cols')}>{t('tbColumns')}</button>
-        {panel === 'cols' && (
-          <div className="tool-panel" onMouseLeave={() => setPanel(null)}>
+        </Pop>
+        <Pop cls="dt-filters" button={(open, toggle) => <button type="button" className={`t-text${activeFilters ? ' on' : ''}`} onClick={toggle}><Icon name="filter" size={15} />{t('tbFilter')}{activeFilters ? <b className="dt-badge">{activeFilters}</b> : null}<Icon name="chevron" size={12} /></button>}>
+          <div className="dt-menu-h">{t('tbFilter')}</div>
+          <div className="dt-filter-grid">
+            {dateKey && <><DateField size="xs" label={t('tbFrom')} value={from} onChange={(e) => { setFrom(e.target.value); goto(0); }} /><DateField size="xs" label={t('tbTo')} value={to} onChange={(e) => { setTo(e.target.value); goto(0); }} /></>}
             {table.getAllLeafColumns().map((c) => (
-              <label key={c.id} className="chk"><input type="checkbox" checked={c.getIsVisible()} onChange={c.getToggleVisibilityHandler()} />{c.columnDef.header}</label>
+              <Inp key={c.id} label={label(c)} size="xs" value={c.getFilterValue() ?? ''} onChange={(e) => { c.setFilterValue(e.target.value || undefined); goto(0); }} />
             ))}
           </div>
-        )}
+          <button type="button" className="secondary" onClick={clearAll}>{t('tbClear')}</button>
+        </Pop>
+        <Pop cls="dt-cols" button={(open, toggle) => <button type="button" className="t-text" onClick={toggle}><Icon name="columns" size={15} />{t('tbColumns')}<Icon name="chevron" size={12} /></button>}>
+          <div className="dt-menu-h">{t('tbColumns')}</div>
+          {table.getAllLeafColumns().map((c) => (
+            <label key={c.id} className="chk"><input type="checkbox" checked={c.getIsVisible()} onChange={c.getToggleVisibilityHandler()} />{label(c)}</label>
+          ))}
+        </Pop>
+        <span className="grow" />
+        <div className="dt-seg" role="group" aria-label={t('tbDensity')}>
+          {DENSITY.map((d, n) => <button key={d} type="button" className={density === d ? 'on' : ''} title={t(`tbD_${d}`)} aria-label={t(`tbD_${d}`)} aria-pressed={density === d} onClick={() => setDens(d)}><i className={`dens dens-${n}`} /></button>)}
+        </div>
+        <button type="button" className="t-csv" title={t('tbRefresh')} aria-label={t('tbRefresh')} onClick={refresh}><Icon name="refresh" size={16} /></button>
+        <button type="button" className="t-csv" title={t('tbFullscreen')} aria-label={t('tbFullscreen')} onClick={() => setFull(!full)}><Icon name={full ? 'shrink' : 'expand'} size={16} /></button>
       </div>
-      <button type="button" className="t-csv" title="CSV" aria-label="CSV" onClick={exportCsv}><Icon name="csv" size={16} /></button>
-      <PrintGate><button type="button" className="t-print" title={t('print')} aria-label={t('print')} onClick={() => window.print()}><Icon name="printer" size={16} /></button></PrintGate>
-    </div>
-    <table ref={tbl}>
-      <thead>
-        {table.getHeaderGroups().map((hg) => (
-          <tr key={hg.id}>
-            {hg.headers.map((h) => {
-              const s = h.column.getIsSorted();
+
+      {(quick?.length > 0 || sorting.length >= 0) && (
+        <div className="dt-quick no-print">
+          {quick?.length > 0 && <span className="dt-quick-l">{t('tbQuick')}</span>}
+          {quick?.length > 0 && [{ key: 'all', label: t('tbAll') }, ...quick].map((q, i) => (
+            <button key={q.key} type="button" className={`chip${quickKey === q.key ? ' on' : ''}`} onClick={() => { setQuickKey(q.key); goto(0); }}>{q.label}<b>{i === 0 ? rows.length : quickCounts[i - 1]}</b></button>
+          ))}
+          <span className="grow" />
+          <Pop cls="dt-sort" align="right" button={(open, toggle) => <button type="button" className="t-text on-line" onClick={toggle}><Icon name="sort" size={15} />{t('tbSort')}{sorting[0] ? `: ${label(table.getColumn(sorting[0].id) || { columnDef: {}, id: sorting[0].id })}` : ''}<Icon name="chevron" size={12} /></button>}>
+            {(close) => (
+              <>
+                <div className="dt-menu-h">{t('tbSortBy')}</div>
+                {table.getAllLeafColumns().filter((c) => c.getIsVisible()).map((c) => {
+                  const cur = sorting[0]?.id === c.id ? (sorting[0].desc ? 'desc' : 'asc') : '';
+                  return <button key={c.id} type="button" className={cur ? 'on' : ''} onClick={() => { setSorting([{ id: c.id, desc: cur === 'asc' }]); close(); }}>{label(c)}<i>{cur === 'asc' ? '↑' : cur === 'desc' ? '↓' : ''}</i></button>;
+                })}
+                {sorting.length > 0 && <button type="button" onClick={() => { setSorting([]); close(); }}>{t('tbClear')}</button>}
+              </>
+            )}
+          </Pop>
+        </div>
+      )}
+
+      {anyActive && (
+        <div className="dt-chips no-print">
+          {search && <span className="fchip">{t('tbSearch').replace('...', '')}: {search}<button type="button" aria-label={t('tbClear')} onClick={() => setSearch('')}>×</button></span>}
+          {(from || to) && <span className="fchip">{dateKey ? '' : ''}{t('tbFrom')} {from || '…'} → {to || '…'}<button type="button" aria-label={t('tbClear')} onClick={() => { setFrom(''); setTo(''); }}>×</button></span>}
+          {columnFilters.filter((f) => f.value).map((f) => <span key={f.id} className="fchip">{label(table.getColumn(f.id) || { columnDef: {}, id: f.id })}: {String(f.value)}<button type="button" aria-label={t('tbClear')} onClick={() => setColumnFilters(columnFilters.filter((x) => x.id !== f.id))}>×</button></span>)}
+          <button type="button" className="link" onClick={clearAll}>{t('tbClearAll')}</button>
+        </div>
+      )}
+
+      {chosen > 0 && (
+        <div className="dt-bulk no-print">
+          <strong>{chosen} {t('tbSelected')}</strong>
+          <button type="button" className="secondary" onClick={() => exportCsv(true)}><Icon name="csv" size={15} />CSV</button>
+          <button type="button" className="link" onClick={() => setRowSelection({})}>{t('tbClear')}</button>
+        </div>
+      )}
+
+      <div className="dt-scroll">
+        <table ref={tbl}>
+          <thead>
+            {table.getHeaderGroups().map((hg) => (
+              <tr key={hg.id}>
+                <th className="sel no-print"><input type="checkbox" aria-label={t('tbSelectAll')} checked={table.getIsAllPageRowsSelected()} ref={(el) => { if (el) el.indeterminate = table.getIsSomePageRowsSelected(); }} onChange={table.getToggleAllPageRowsSelectedHandler()} /></th>
+                {hg.headers.map((h) => {
+                  const s = h.column.getIsSorted();
+                  return (
+                    <th key={h.id} className={`sortable${h.column.columnDef.meta?.num ? ' num' : ''}`} onClick={h.column.getToggleSortingHandler()}>
+                      {flexRender(h.column.columnDef.header, h.getContext())}<i className="sort-ar">{s === 'asc' ? '▲' : s === 'desc' ? '▼' : '↕'}</i>
+                    </th>
+                  );
+                })}
+                {rowActions && <th className="actions-h">{t('actions')}</th>}
+              </tr>
+            ))}
+          </thead>
+          <tbody>
+            {pageRows.map((row) => {
+              const r = row.original;
+              const acts = rowActs(r);
+              const inline = acts.length > 0 && acts.length <= 5;
               return (
-                <th key={h.id} className={`sortable${h.column.columnDef.meta?.num ? ' num' : ''}`} onClick={h.column.getToggleSortingHandler()}>
-                  {flexRender(h.column.columnDef.header, h.getContext())}<i className="sort-ar">{s === 'asc' ? '▲' : s === 'desc' ? '▼' : '↕'}</i>
-                </th>
+                <tr key={row.id} className={`${rowClass ? rowClass(r) || '' : ''}${row.getIsSelected() ? ' picked' : ''}`}>
+                  <td className="sel no-print" data-label=""><input type="checkbox" aria-label={t('tbSelectRow')} checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} /></td>
+                  {row.getVisibleCells().map((cell) => <td key={cell.id} data-label={label(cell.column)} className={cell.column.columnDef.meta?.num ? 'num' : undefined}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
+                  {rowActions && (
+                    <td className="actions" data-label="">
+                      {inline ? <div className="row-acts">{acts}</div> : acts.length > 0 && (
+                        <>
+                          <button type="button" className="kebab" aria-label={t('actions')} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu(menu?.id === row.id ? null : { id: row.id, x: Math.max(8, Math.min(window.innerWidth - 176, b.right - 168)), y: b.bottom + 4 }); }}>⋮</button>
+                          {menu?.id === row.id && <div className="kebab-menu" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>{acts}</div>}
+                        </>
+                      )}
+                    </td>
+                  )}
+                </tr>
               );
             })}
-            {rowActions && <th>{t('actions')}</th>}
-          </tr>
-        ))}
-      </thead>
-      <tbody>
-        {table.getRowModel().rows.map((row) => {
-          const r = row.original;
-          return (
-            <tr key={row.id} className={rowClass ? rowClass(r) : undefined}>
-              {row.getVisibleCells().map((cell) => <td key={cell.id} className={cell.column.columnDef.meta?.num ? 'num' : undefined}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}
-              {rowActions && <td className="actions">
-                <button type="button" className="kebab" aria-label={t('actions')} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu(menu?.id === row.id ? null : { id: row.id, x: Math.max(8, b.right - 160), y: b.bottom + 4 }); }}>⋮</button>
-                {menu?.id === row.id && <div className="kebab-menu" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>{withIcons(rowActions(r))}</div>}
-              </td>}
-            </tr>
-          );
-        })}
-        {!total && <tr><td colSpan={visible.length + (rowActions ? 1 : 0)} className="muted">{empty ?? t('noRows')}</td></tr>}
-      </tbody>
-      {hasTotals && total > 0 && (
-        <tfoot>
-          <tr className="total-row">
-            {visible.map((c, i) => <td key={c.id} className={c.columnDef.meta?.num ? 'num' : undefined}>{i === 0 ? t('total') : typeof totals[i] === 'number' ? totals[i].toLocaleString('en-US', { maximumFractionDigits: 3 }) : ''}</td>)}
-            {rowActions && <td />}
-          </tr>
-        </tfoot>
-      )}
-    </table>
-    {total > pageSize && (
-      <div className="pager">
-        <span>{page * pageSize + 1}–{Math.min(total, (page + 1) * pageSize)} / {total}</span>
-        <button type="button" className="secondary" disabled={page === 0} onClick={() => goto(0)}>«</button>
-        <button type="button" className="secondary" disabled={page === 0} onClick={() => goto(page - 1)}>‹</button>
-        <span>{page + 1} / {pages}</span>
-        <button type="button" className="secondary" disabled={page >= pages - 1} onClick={() => goto(page + 1)}>›</button>
-        <button type="button" className="secondary" disabled={page >= pages - 1} onClick={() => goto(pages - 1)}>»</button>
+            {!total && <tr className="empty-row"><td colSpan={visible.length + (rowActions ? 2 : 1)} className="muted">{empty ?? t('noRows')}</td></tr>}
+          </tbody>
+          {hasTotals && total > 0 && (
+            <tfoot>
+              <tr className="total-row">
+                <td className="sel no-print" />
+                {visible.map((c, i) => <td key={c.id} className={c.columnDef.meta?.num ? 'num' : undefined}>{i === 0 ? t('total') : typeof totals[i] === 'number' ? totals[i].toLocaleString('en-US', { maximumFractionDigits: 3 }) : ''}</td>)}
+                {rowActions && <td />}
+              </tr>
+            </tfoot>
+          )}
+        </table>
       </div>
-    )}
-    </>
+
+      <div className="dt-foot no-print">
+        <span className="dt-showing">{t('tbShowing')} <b>{total ? page * size + 1 : 0}–{Math.min(total, (page + 1) * size)}</b> {t('tbOf')} <b>{total}</b> · {t('tbAsAt')} {hhmm}</span>
+        <span className="grow" />
+        <label className="dt-rows">{t('tbRows')}
+          <select value={size} onChange={(e) => setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}>
+            {[...new Set([8, 10, 25, 50, 100, pageSize])].sort((a, b) => a - b).map((n) => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        {pages > 1 && (
+          <div className="dt-pages">
+            <button type="button" className="pg" disabled={page === 0} onClick={() => goto(0)} aria-label="first">«</button>
+            <button type="button" className="pg" disabled={page === 0} onClick={() => goto(page - 1)} aria-label="previous">‹</button>
+            {numbered.map((n) => (typeof n === 'string' ? <span key={n} className="dots">…</span> : <button key={n} type="button" className={`pg${n === page ? ' on' : ''}`} onClick={() => goto(n)}>{n + 1}</button>))}
+            <button type="button" className="pg" disabled={page >= pages - 1} onClick={() => goto(page + 1)} aria-label="next">›</button>
+            <button type="button" className="pg" disabled={page >= pages - 1} onClick={() => goto(pages - 1)} aria-label="last">»</button>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

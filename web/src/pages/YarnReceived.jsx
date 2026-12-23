@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import StatStrip from '../components/StatStrip.jsx';
+import { todayDhaka, sumBy, fmt } from '../lib/stats.js';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { useList } from '../hooks.js';
@@ -27,9 +30,14 @@ export default function YarnReceived({ user }) {
   return (
     <section>
       <div className="toolbar">
-        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
-        {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('add')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('add'), () => setDialog({ type: 'form' })]]} />
       </div>
+      <StatStrip items={[
+        { label: t('stJobs'), value: fmt(rows.length, 0), icon: 'yarn_received', sub: t('stAllTime') },
+        { label: t('stTotalRecv'), value: `${fmt(sumBy(rows, (r) => r.received_qty))} kg`, icon: 'store', tone: 'info' },
+        { label: t('stParties'), value: fmt(new Set(rows.map((r) => r.party_name_en)).size, 0), icon: 'party', tone: 'violet' },
+        { label: t('stToday'), value: fmt(rows.filter((r) => String(r.received_date).slice(0, 10) === todayDhaka()).length, 0), icon: 'sub_contract', tone: 'ok', sub: todayDhaka() },
+      ]} />
       <DataTable
         columns={[
           { key: 'job_id', label: 'Job ID' },

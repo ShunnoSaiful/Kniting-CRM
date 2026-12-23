@@ -17,11 +17,14 @@ import '@mantine/dates/styles.layer.css';
 
 const theme = createTheme({
   primaryColor: 'brand',
-  primaryShade: 6,
-  colors: { brand: ['#ececff', '#d5d5ff', '#b0b0ff', '#8a8af7', '#6565ee', '#4747e8', '#2b2be3', '#2323c4', '#1b1ba0', '#14147a'] },
+  primaryShade: 7,
+  colors: { brand: ['#e5f2ef', '#c6e4de', '#9fd0c6', '#72b9ac', '#47a090', '#23897a', '#0f7868', '#0b6b5d', '#095a4e', '#064238'] },
   fontFamily: '"Noto Sans", "Noto Sans Bengali", system-ui, sans-serif',
   defaultRadius: 'md',
 });
+
+import { applyPrefs } from './components/ThemeCustomizer.jsx';
+applyPrefs();
 
 createRoot(document.getElementById('root')).render(
   <QueryClientProvider client={queryClient}>

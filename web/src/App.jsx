@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { applyTheme } from './lib/theme.js';
+import ThemeCustomizer, { applyPrefs } from './components/ThemeCustomizer.jsx';
 import { useMantineColorScheme } from '@mantine/core';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, getToken, setToken } from './api.js';
@@ -84,6 +86,8 @@ export default function App() {
   const [waiting, setWaiting] = useState(0);
   const [pending, setPending] = useState([]);
   const [appLogo, setAppLogo] = useState('');
+  const [appName, setAppName] = useState('');
+  const [showName, setShowName] = useState(true);
   const { setColorScheme } = useMantineColorScheme();
   const [dark, setDark] = useState(() => { try { const v = localStorage.getItem('theme'); return v ? v === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } });
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; setColorScheme(dark ? 'dark' : 'light'); try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } }, [dark]);
@@ -97,7 +101,7 @@ export default function App() {
     if (!user) return;
     api('GET', '/api/dashboard?period=total').then((d) => setWaiting(Number(d.waiting_approval) || 0)).catch(() => {});
     api('GET', '/api/approvals/pending').then(setPending).catch(() => {});
-    api('GET', '/api/company').then((c) => setAppLogo(c.company_app_logo || '')).catch(() => {});
+    api('GET', '/api/company').then((c) => { setAppLogo(c.company_app_logo || ''); setAppName(c.company_app_name || ''); setShowName(c.company_app_show_name !== '0'); applyTheme(c); }).catch(() => {});
   }, [user, pathname]);
 
   if (!ready) return null;
@@ -123,9 +127,9 @@ export default function App() {
     <div className={`shell${menuOpen ? ' menu-open' : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
-        <h1 className="brand">{appLogo ? <img src={appLogo} alt="" /> : <BrandMark />}<span>{t('appName')}</span></h1>
+        <h1 className="brand">{appLogo ? <img src={appLogo} alt="" /> : <BrandMark />}{(!appLogo || showName) && <span>{appName || t('appName')}</span>}</h1>
         <nav>
-          <NavLink to="/" end className={({ isActive }) => `top-link${isActive ? ' active' : ''}`} onClick={() => setMenuOpen(false)}><Icon name="home" />{t('nav.home')}</NavLink>
+          <NavLink to="/" end className={({ isActive }) => `top-link${isActive ? ' active' : ''}`} onClick={() => setMenuOpen(false)}><Icon name="home" /><span>{t('nav.home')}</span></NavLink>
           {GROUPS.map(([g, items]) => {
             const mine = items.filter((m) => visible.includes(m));
             if (!mine.length) return null;
@@ -150,6 +154,7 @@ export default function App() {
       <div className="main">
         <header className="topbar">
           <button className="menu-btn" aria-label="Menu" onClick={() => (window.innerWidth <= 900 ? setMenuOpen(true) : setCollapsed(!collapsed))}><Icon name="menu" size={22} /></button>
+          <span className="topbar-path" />
           <span className="grow" />
           <Drop button={<><Icon name="globe" size={16} />{lang === 'bn' ? 'বাংলা' : 'English'}<Icon name="chevron" size={12} /></>}>
             <button type="button" className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
@@ -169,12 +174,15 @@ export default function App() {
         <main className="content">
           {pathname !== '/' && (
             <div className="page-head">
-              <h2>{title}</h2>
-              <nav className="crumbs" aria-label="breadcrumb">
-                <NavLink to="/">{t('nav.home')}</NavLink><span>›</span>
-                {GROUPS.find(([, ms]) => ms.includes(pathname.slice(1))) && <><span>{t(`grp.${GROUPS.find(([, ms]) => ms.includes(pathname.slice(1)))[0]}`)}</span><span>›</span></>}
-                <strong>{title}</strong>
-              </nav>
+              <div className="page-title">
+                <h2>{title}</h2>
+                <nav className="crumbs" aria-label="breadcrumb">
+                  <NavLink to="/">{t('nav.home')}</NavLink><span>/</span>
+                  {GROUPS.find(([, ms]) => ms.includes(pathname.slice(1))) && <><span>{t(`grp.${GROUPS.find(([, ms]) => ms.includes(pathname.slice(1)))[0]}`)}</span><span>/</span></>}
+                  <strong>{title}</strong>
+                </nav>
+              </div>
+              <div className="head-right"><div id="head-export" /><div id="head-actions" /></div>
             </div>
           )}
           <div className={pathname === '/' ? 'page-body home-body' : 'page-body'}>
@@ -188,6 +196,7 @@ export default function App() {
             </Routes>
           </div>
         </main>
+        <ThemeCustomizer dark={dark} setDark={setDark} />
         <footer className="foot flex items-center justify-between gap-4 text-sm"><span>© {new Date().getFullYear()} {t('appName')}. {t('footRights')}</span></footer>
       </div>
     </div>

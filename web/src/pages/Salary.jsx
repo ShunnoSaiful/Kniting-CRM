@@ -54,7 +54,7 @@ export default function Salary({ user }) {
   const final = data?.status === 'final';
   const lock = !canEdit || final;
   const T = data?.totals;
-  const numL = (r, f, w = 62) => <td><Cell row={r} field={f} disabled={lock || !!r.employee_id} onSave={save} width={w} /></td>; // fixed by the Employee page
+  const numL = (r, f, w = 62) => <td className="info-cell num">{f === 'gross' ? whole(r[f]) : r[f]}</td>; // fixed by the Employee page, shown as plain text
   const num = (r, f, w = 62) => <td><Cell row={r} field={f} disabled={lock} onSave={save} width={w} /></td>;
   return (
     <section>
@@ -83,8 +83,8 @@ export default function Salary({ user }) {
               {data.rows.map((r, i) => (
                 <tr key={r.id}>
                   <td>{i + 1}</td>
-                  <td><Cell row={r} field="name_en" text disabled={lock || !!r.employee_id} onSave={save} width={120} /></td>
-                  <td><Cell row={r} field="designation" text disabled={lock || !!r.employee_id} onSave={save} width={112} /></td>
+                  <td className="info-cell">{r.name_en}</td>
+                  <td className="info-cell">{r.designation}</td>
                   <td className="info-cell">{r.joining_date || ''}</td>
                   {numL(r, 'gross', 64)}{numL(r, 'dom', 34)}{numL(r, 'work_days', 34)}{num(r, 'absent', 38)}{num(r, 'present', 38)}
                   <td className="num">{whole(r.per_day)}</td><td className="num">{whole(r.total_salary)}</td>

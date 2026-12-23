@@ -1,4 +1,7 @@
 import { useEffect, useState } from 'react';
+import StatStrip from '../components/StatStrip.jsx';
+import { todayDhaka, sumBy, fmt } from '../lib/stats.js';
+import HeadTabs from '../components/HeadTabs.jsx';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
@@ -32,11 +35,18 @@ export default function WastagePage({ user }) {
   return (
     <section>
       <div className="toolbar">
-        <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <span style={{ flex: 1 }} />
-        {canCreate && <button onClick={() => setDialog({ type: 'form' })}>{t('wdAdd')}</button>}
+        <HeadTabs show={canCreate} actions={[[t('wdAdd'), () => setDialog({ type: 'form' })]]} />
       </div>
+      <StatStrip items={[
+        { label: t('stTotalChallans'), value: fmt(rows.length, 0), icon: 'wastage_delivery', sub: t('stAllTime') },
+        { label: t('stApproved'), value: fmt(rows.filter((r) => r.approved).length, 0), icon: 'check', tone: 'ok' },
+        { label: t('stAwait'), value: fmt(rows.filter((r) => !r.approved).length, 0), icon: 'doc_notice', tone: 'warn' },
+        { label: t('stTotalQty'), value: `${fmt(sumBy(rows, (r) => r.total_qty))} kg`, icon: 'store', tone: 'info' },
+        showMoney && { label: t('wdAmount'), value: `৳ ${fmt(sumBy(rows, (r) => r.amount), 2)}`, icon: 'bill', tone: 'violet' },
+      ]} />
       <DataTable
+        quick={[{ key: 'ok', label: t('stApproved'), test: (r) => !!r.approved }, { key: 'no', label: t('stNotApproved'), test: (r) => !r.approved }]}
         columns={[
           { key: 'challan_no', label: t('challanNo') },
           { key: 'doc_date', label: t('date') },

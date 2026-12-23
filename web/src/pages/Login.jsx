@@ -28,7 +28,9 @@ export default function Login({ onSignedIn }) {
   return (
     <div className="login">
       <form noValidate onSubmit={submit} className="card">
-        <h1>{t('appName')}</h1>
+        <div className="login-mark">{(t('appName') || 'B').charAt(0)}</div>
+        <h1>{t('welcomeBack')}</h1>
+        <p className="login-sub">{t('welcomeSub')}</p>
         <label>{t('username')}<Inp value={username} onChange={(e) => setUsername(e.target.value)} autoFocus autoComplete="username" /></label>
         <label>{t('password')}<Inp type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" /></label>
         {error && <p className="error" role="alert">{error}</p>}

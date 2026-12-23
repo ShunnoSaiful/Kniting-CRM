@@ -1,4 +1,5 @@
 import { PrintGate } from '../lib/perm.jsx';
+import HeadTabs from './HeadTabs.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError } from '../api.js';
 import { useI18n } from '../i18n.jsx';
@@ -6,6 +7,7 @@ import Modal from './Modal.jsx';
 import Field from './Field.jsx';
 import { BillView } from '../pages/BillPage.jsx';
 import { Inp, Sel } from './Inputs.jsx';
+import ReportHead from './ReportHead.jsx';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhaka' }).format(new Date());
 const kg = (n) => Number(n).toLocaleString('en-US', { maximumFractionDigits: 3 });
@@ -47,8 +49,10 @@ export default function BillTable({ side, user }) {
     load();
   }
   let lastParty = null;
+  const partyName = parties.find((p) => String(p.id) === String(partyId))?.name_en || '';
   return (
     <section>
+      <ReportHead title={t(received ? 'rpBill' : 'rpSubBill')} party={partyName} />
       <div className="toolbar">
         <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
         <Sel value={partyId} onChange={(e) => setPartyId(e.target.value)} style={{ maxWidth: 240 }} aria-label={t('party')}>
@@ -56,7 +60,7 @@ export default function BillTable({ side, user }) {
         </Sel>
         <span style={{ flex: 1 }} />
         <PrintGate><button className="secondary" onClick={() => window.print()}>{t('print')}</button></PrintGate>
-        {canPay && <button onClick={() => setDialog({ type: 'pay' })}>{t('ldPaymentBtn')}</button>}
+        <HeadTabs show={canPay} actions={[[t('ldPaymentBtn'), () => setDialog({ type: 'pay' })]]} />
       </div>
       <p className="muted">{t('ldAdvance')}</p>
       <div className="wide-scroll">
