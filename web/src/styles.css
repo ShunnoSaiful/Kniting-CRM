@@ -571,7 +571,7 @@ tr.total-row td { font-weight: 700; background: var(--accent-soft); border-top: 
 @media print { .lc-grid-page { padding: 6mm 4mm; } .lc-grid { zoom: .98; } }
 
 .sidebar h1.brand { display: flex; align-items: center; gap: 10px; }
-.sidebar h1.brand img { max-height: 34px; max-width: 120px; object-fit: contain; }
+.sidebar h1.brand:not(.logo-only) img { max-height: 34px; max-width: 120px; object-fit: contain; }
 .notif .drop a small { display: block; color: var(--muted, #888); }
 .badge[title] { cursor: help; }
 

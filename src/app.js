@@ -92,6 +92,23 @@ function createApp() {
   // Settings: Admin only, except the company header which any signed-in user can read (for printing).
   app.get('/api/settings', authenticate, requireAdmin, wrap(async (req, res) => res.json(await settings.getPublic())));
   app.put('/api/settings', authenticate, requireAdmin, express.json({ limit: '1mb' }), wrap(async (req, res) => res.json(await settings.update(req.user, req.body))));
+  // Installable app: the manifest and icon are public (like the login page) and follow the company logo.
+  const logoParts = (v) => { const m = /^data:(image\/(?:png|jpeg));base64,(.+)$/.exec(v || ''); return m ? { type: m[1], buf: Buffer.from(m[2], 'base64') } : null; };
+  app.get('/manifest.webmanifest', wrap(async (req, res) => {
+    const c = await settings.getCompany();
+    const logo = logoParts(c.company_app_logo) || logoParts(c.company_logo);
+    const name = c.company_app_name || c.company_short_name || 'BackslashERP';
+    const icons = logo
+      ? [192, 512].map((n) => ({ src: '/app-icon', sizes: `${n}x${n}`, type: logo.type, purpose: 'any' }))
+      : [192, 512].map((n) => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' }));
+    res.type('application/manifest+json').json({ name, short_name: name.slice(0, 12), start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: c.company_theme_color || '#0b6b5d', icons });
+  }));
+  app.get('/app-icon', wrap(async (req, res) => {
+    const c = await settings.getCompany();
+    const logo = logoParts(c.company_app_logo) || logoParts(c.company_logo);
+    if (!logo) return res.redirect('/icon-512.png');
+    res.set('Cache-Control', 'no-cache').type(logo.type).send(logo.buf);
+  }));
   app.get('/api/company', authenticate, wrap(async (req, res) => res.json(await settings.getCompany())));
   app.post('/api/settings/test-email', authenticate, requireAdmin, wrap(async (req, res) => {
     const to = req.body.to;

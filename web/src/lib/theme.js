@@ -9,17 +9,29 @@ const FONTS = {
 export const FONT_CHOICES = ['noto', 'noto_bn', 'system', 'serif', 'mono'];
 
 let lastCo = {};
-const ACC = 'ui:accent';
-export const getUserAccent = () => { try { return localStorage.getItem(ACC) || ''; } catch { return ''; } };
-// A colour picked in the Theme Customizer wins over the one the Admin set for everybody.
-export function setUserAccent(c) { try { if (c) localStorage.setItem(ACC, c); else localStorage.removeItem(ACC); } catch { /* private mode */ } applyTheme(lastCo); }
+const HEX = /^#[0-9a-fA-F]{6}$/;
+const lum = (h) => { const n = parseInt(h.slice(1), 16); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
+const darkish = (h) => lum(h) < 0.4;
+
+// Layout, top bar and sidebar chosen by the Admin in the Theme Customizer (kept for everybody).
+export function applyLayout(co = {}) {
+  const root = document.documentElement, r = root.style;
+  const layout = ['mini', 'boxed', 'rtl'].includes(co.company_ui_layout) ? co.company_ui_layout : 'default';
+  root.dataset.layout = layout; root.dir = layout === 'rtl' ? 'rtl' : 'ltr';
+  const tb = co.company_ui_topbar || 'white', sb = co.company_ui_sidebar || 'light';
+  if (HEX.test(tb)) { root.dataset.topbar = 'custom'; r.setProperty('--tb-bg', tb); r.setProperty('--tb-ink', darkish(tb) ? '#fff' : '#16202a'); } else { root.dataset.topbar = tb; r.removeProperty('--tb-bg'); r.removeProperty('--tb-ink'); }
+  const vars = { '--cs-bg': sb, '--cs-line': `color-mix(in srgb, ${sb} 80%, ${darkish(sb) ? '#fff' : '#000'})`, '--cs-ink': darkish(sb) ? '#f1f4f9' : '#16202a', '--cs-muted': darkish(sb) ? 'rgba(255,255,255,.72)' : '#5b6672', '--cs-hover': darkish(sb) ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.06)', '--cs-active-bg': darkish(sb) ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.09)', '--cs-active-ink': darkish(sb) ? '#fff' : '#16202a' };
+  if (HEX.test(sb)) { root.dataset.sidebar = 'custom'; for (const [k, v] of Object.entries(vars)) r.setProperty(k, v); } else { root.dataset.sidebar = sb; for (const k of Object.keys(vars)) r.removeProperty(k); }
+  try { localStorage.setItem('ui:co', JSON.stringify({ company_ui_layout: layout, company_ui_topbar: tb, company_ui_sidebar: sb })); } catch { /* private mode */ }
+}
+export function applyCachedLayout() { try { applyLayout(JSON.parse(localStorage.getItem('ui:co') || '{}')); } catch { /* ignore */ } }
 
 export function applyTheme(co = {}) {
   lastCo = co;
+  applyLayout(co);
   const r = document.documentElement.style;
   const set = (k, v) => (v ? r.setProperty(k, v) : r.removeProperty(k));
-  const mine = getUserAccent();
-  const c = /^#[0-9a-fA-F]{6}$/.test(mine || co.company_theme_color || '') ? (mine || co.company_theme_color) : '';
+  const c = HEX.test(co.company_theme_color || '') ? co.company_theme_color : '';
   set('--accent', c);
   set('--mantine-color-brand-filled', c);
   set('--mantine-primary-color-filled', c);

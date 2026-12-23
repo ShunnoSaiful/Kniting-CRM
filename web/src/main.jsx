@@ -23,8 +23,10 @@ const theme = createTheme({
   defaultRadius: 'md',
 });
 
-import { applyPrefs } from './components/ThemeCustomizer.jsx';
-applyPrefs();
+import { applyCachedLayout } from './lib/theme.js';
+applyCachedLayout();
+import { watchTables } from './lib/cards.js';
+watchTables();
 
 createRoot(document.getElementById('root')).render(
   <QueryClientProvider client={queryClient}>
@@ -39,3 +41,7 @@ createRoot(document.getElementById('root')).render(
     </MantineProvider>
   </QueryClientProvider>
 );
+
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+}

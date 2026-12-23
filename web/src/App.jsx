@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { applyTheme } from './lib/theme.js';
-import ThemeCustomizer, { applyPrefs } from './components/ThemeCustomizer.jsx';
+import ThemeCustomizer from './components/ThemeCustomizer.jsx';
 import { useMantineColorScheme } from '@mantine/core';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { api, getToken, setToken } from './api.js';
@@ -127,7 +127,7 @@ export default function App() {
     <div className={`shell${menuOpen ? ' menu-open' : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
-        <h1 className="brand">{appLogo ? <img src={appLogo} alt="" /> : <BrandMark />}{(!appLogo || showName) && <span>{appName || t('appName')}</span>}</h1>
+        <h1 className={`brand${appLogo && !showName ? " logo-only" : ""}`}>{appLogo ? <img src={appLogo} alt="" /> : <BrandMark />}{(!appLogo || showName) && <span>{appName || t('appName')}</span>}</h1>
         <nav>
           <NavLink to="/" end className={({ isActive }) => `top-link${isActive ? ' active' : ''}`} onClick={() => setMenuOpen(false)}><Icon name="home" /><span>{t('nav.home')}</span></NavLink>
           {GROUPS.map(([g, items]) => {
@@ -196,7 +196,7 @@ export default function App() {
             </Routes>
           </div>
         </main>
-        <ThemeCustomizer dark={dark} setDark={setDark} />
+        {user.is_admin && <ThemeCustomizer dark={dark} setDark={setDark} />}
         <footer className="foot flex items-center justify-between gap-4 text-sm"><span>© {new Date().getFullYear()} {t('appName')}. {t('footRights')}</span></footer>
       </div>
     </div>

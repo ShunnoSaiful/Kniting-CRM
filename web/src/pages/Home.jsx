@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import Icon from '../components/Icon.jsx';
 import Pie from '../components/Pie.jsx';
 import { useGet } from '../hooks.js';
 
@@ -47,23 +48,16 @@ export default function Home({ user }) {
         {PERIODS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={period === k} onClick={() => setPeriod(k)}>{t(l)}</button>)}
       </div>
       {cards.length === 0 ? <p className="muted">{t('hmNone')}</p> : (
-        <div className="ledgers">
-          {GROUPS.map(([g, keys]) => {
-            const rows = cards.filter(([k]) => keys.includes(k));
-            if (!rows.length) return null;
-            return (
-              <section key={g} className="ledger">
-                <h4>{t(g)}</h4>
-                {rows.map(([k, label, to, unit]) => (
-                  <Link key={k} to={to} className="ledger-row">
-                    <span className="lbl">{t(label)}{(k === 'yarn_stock' || k === 'fabrics_stock') ? ` (${t('hmNow')})` : ''}</span>
-                    <span className="lead" />
-                    <strong>{unit === 'tk' ? '৳ ' : ''}{num(d[k], unit === 'kg' ? 3 : 2)}{unit === 'kg' && <small>kg</small>}</strong>
-                  </Link>
-                ))}
-              </section>
-            );
-          })}
+        <div className="kpis">
+          {cards.map(([k, label, to, unit]) => (
+            <Link key={k} to={to} className="kpi">
+              <span className="kpi-txt">
+                <span className="kpi-label">{t(label)}{(k === 'yarn_stock' || k === 'fabrics_stock') ? ` (${t('hmNow')})` : ''}</span>
+                <strong>{unit === 'tk' ? '৳ ' : ''}{num(d[k], unit === 'kg' ? 3 : 2)}{unit === 'kg' ? ' kg' : ''}</strong>
+              </span>
+              <span className="kpi-ic" style={{ background: TILE[k]?.[1], color: TILE[k]?.[2] }}><Icon name={TILE[k]?.[0] || 'stat'} size={26} /></span>
+            </Link>
+          ))}
         </div>
       )}
       {d.knitting_balance && (

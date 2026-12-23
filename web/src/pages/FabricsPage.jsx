@@ -14,6 +14,7 @@ import { useSearchParams } from 'react-router-dom';
 import ApproveItems, { StatusBadge } from '../components/ApproveItems.jsx';
 import JobPicker from '../components/JobPicker.jsx';
 import JobInfo from '../components/JobInfo.jsx';
+import JobBoxes from '../components/JobBoxes.jsx';
 import { ChallanSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
 import { Inp, Sel } from '../components/Inputs.jsx';
@@ -191,6 +192,14 @@ function Form({ kind, api_, id, onClose, onSaved }) {
             </Sel>
           </label>
         </div>
+        <div className="grid4">
+          <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
+          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
+          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
+          {incoming && <Field label={t('referenceBill')} value={form.reference_bill_no} onChange={set('reference_bill_no')} />}
+          <Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} />
+        </div>
+        <JobBoxes lines={lines} />
         <div className="lines-box tall">
           <table className="lines">
             <thead><tr><th style={{ width: '20%' }}>Job ID</th><th>{t('details')}</th><th>{t('roll')}</th><th className="num">{t('qtyKg')}</th><th /></tr></thead>
@@ -198,7 +207,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
               {lines.map((l, i) => (
                 <tr key={i}>
                   <td><JobPicker partyId={form.party_id} anyParty via={incoming ? 'sub' : ''} value={l.job} label={`job ${i + 1}`} showStock={false} onChange={(job) => { setLine(i, { job }); if (job && !form.party_id && !incoming) setForm((f) => ({ ...f, party_id: job.party_id, party_label: job.party_name_en || f.party_label })); if (job) askPending(); }} /></td>
-                  <td className="job-info"><JobInfo job={l.job} /></td>
+                  <td className="job-info"><JobInfo job={l.job} boxes /></td>
                   <td><Inp value={l.roll} onChange={(e) => setLine(i, { roll: e.target.value })} aria-label={`roll ${i + 1}`} /></td>
                   <td><Inp type="number" min="0" step="0.001" className="num" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
                   <td className="x">{lines.length > 1 && <button type="button" className="link danger" onClick={() => setLines(lines.filter((_, x) => x !== i))} aria-label={`remove ${i + 1}`}>×</button>}</td>
@@ -210,13 +219,6 @@ function Form({ kind, api_, id, onClose, onSaved }) {
         <div className="lines-foot">
           <button type="button" className="secondary" onClick={() => setLines([...lines, BLANK()])}>+ {t('addJobLine')}</button>
           <span className="total">{t('total')}: <strong>{kg(total)}</strong> kg</span>
-        </div>
-        <div className="grid4">
-          <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
-          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
-          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
-          {incoming && <Field label={t('referenceBill')} value={form.reference_bill_no} onChange={set('reference_bill_no')} />}
-          <div className="span-all"><Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} /></div>
         </div>
         {paid && (
           <div className="warning" role="alert">

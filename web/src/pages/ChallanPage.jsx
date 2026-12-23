@@ -12,6 +12,7 @@ import Field from '../components/Field.jsx';
 import PartyPicker from '../components/PartyPicker.jsx';
 import JobPicker from '../components/JobPicker.jsx';
 import JobInfo from '../components/JobInfo.jsx';
+import JobBoxes from '../components/JobBoxes.jsx';
 import { ChallanSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
 import { Inp } from '../components/Inputs.jsx';
@@ -139,17 +140,24 @@ function Form({ kind, api_, id, onClose, onSaved }) {
           <PartyPicker label={t('party')} value={form.party_id} valueLabel={form.party_label}
             onChange={(pid, label) => { setForm({ ...form, party_id: pid, party_label: label }); if (pid !== form.party_id && kind !== 'yarn_delivery') setLines([BLANK()]); }} />
         </div>
+        <div className="grid4">
+          <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
+          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
+          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
+          <Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} />
+                </div>
+        <JobBoxes lines={lines} />
         <div className="lines-box tall">
           <table className="lines">
-            <thead><tr><th style={{ width: '16%' }}>Job ID</th><th>{t('details')}</th><th>{t('yCount')} / {t('yBrand')} / {t('yLot')}</th><th>Bag/CTN</th><th className="num">{t('qtyKg')}</th><th /></tr></thead>
+            <thead><tr><th style={{ width: '16%' }}>Job ID</th><th>{t('details')}</th><th className="col-count">{t('yCount')} / {t('yBrand')} / {t('yLot')}</th><th>Bag/CTN</th><th className="num">{t('qtyKg')}</th><th /></tr></thead>
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
                   <td>{l.job
                     ? <div className="job-fixed"><strong>{l.job.job_id}</strong><button type="button" className="link" onClick={() => setLine(i, { job: null, yarn_key: '' })} aria-label={`change job ${i + 1}`}>✎</button></div>
                     : <JobPicker partyId={kind === 'yarn_delivery' ? null : form.party_id} anyParty label={`job ${i + 1}`} onChange={(job) => pickJob(i, job)} />}</td>
-                  <td className="job-info"><JobInfo job={l.job} /></td>
-                  <td>{l.job ? (
+                  <td className="job-info"><JobInfo job={l.job} boxes /></td>
+                  <td className="col-count">{l.job ? (
                     <select value={l.yarn_key} onChange={(e) => setLine(i, { yarn_key: e.target.value })} aria-label={`yarn ${i + 1}`}>
                       <option value="">—</option>
                       {(l.job.yarn || []).map((y) => <option key={yarnKey(y)} value={yarnKey(y)}>{yarnText(y)}</option>)}
@@ -166,12 +174,6 @@ function Form({ kind, api_, id, onClose, onSaved }) {
           <button type="button" className="secondary" onClick={() => setLines([...lines, BLANK()])}>+ {t('addJobLine')}</button>
           <span className="total">{t('total')}: <strong>{kg(total)}</strong> kg</span>
         </div>
-        <div className="grid4">
-          <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
-          <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
-          <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
-          <div className="span-all"><Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} /></div>
-                </div>
         {over && (
           <div className="warning" role="alert">
             <strong>{t('overTitle')}</strong>

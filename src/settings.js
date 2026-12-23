@@ -3,7 +3,7 @@ const { writeAudit } = require('./audit');
 
 // Settings the Admin can change. 'secret' keys are never sent back to the browser.
 const KEYS = {
-  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {}, company_app_logo: {}, company_app_name: {}, company_app_show_name: {}, company_theme_color: {}, company_theme_font: {}, company_theme_font_size: {}, company_theme_font_color: {},
+  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {}, company_app_logo: {}, company_app_name: {}, company_app_show_name: {}, company_theme_color: {}, company_theme_font: {}, company_theme_font_size: {}, company_theme_font_color: {}, company_ui_layout: {}, company_ui_topbar: {}, company_ui_sidebar: {},
   smtp_host: {}, smtp_port: {}, smtp_secure: {}, smtp_user: {}, smtp_pass: { secret: true }, mail_from: {},
 };
 
@@ -44,6 +44,10 @@ async function update(user, body) {
     const isPng = bytes.slice(0, 4).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]));
     const isJpg = bytes[0] === 0xff && bytes[1] === 0xd8;
     if (!(m[1] === 'png' ? isPng : isJpg)) throw err('the logo file is not a real picture');
+  }
+  if (changes.company_ui_layout && !['default', 'mini', 'boxed', 'rtl'].includes(changes.company_ui_layout)) throw err('unknown layout');
+  for (const [k, presets] of [['company_ui_topbar', ['white', 'dark', 'accent', 'grey']], ['company_ui_sidebar', ['light', 'dark', 'accent', 'slate', 'deep']]]) {
+    if (changes[k] && !presets.includes(changes[k]) && !/^#[0-9a-fA-F]{6}$/.test(changes[k])) throw err('unknown colour choice');
   }
   for (const k of ['company_theme_color', 'company_theme_font_color']) {
     if (changes[k] && !/^#[0-9a-fA-F]{6}$/.test(changes[k])) throw err('colours must look like #1d5fd0');
