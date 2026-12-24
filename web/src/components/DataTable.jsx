@@ -5,6 +5,7 @@ import { flexRender, getCoreRowModel, getFilteredRowModel, getPaginationRowModel
 import Icon from './Icon.jsx';
 import { Inp, DateField } from './Inputs.jsx';
 import { Children, cloneElement, isValidElement } from 'react';
+import { useMediaQuery } from '@mantine/hooks';
 import { useI18n } from '../i18n.jsx';
 import { queryClient } from '../queryClient.js';
 
@@ -71,6 +72,7 @@ function Pop({ button, children, cls = '', align = 'left' }) {
 // Built on TanStack Table: sorting, per-column filter, column chooser, selection and paging come from it.
 export default function DataTable({ columns, rows, rowActions, empty, rowClass, pageSize = 25, quick, id: tableId }) {
   const { t } = useI18n();
+  const phone = useMediaQuery('(max-width: 760px)');
   const allCols = columns.filter(Boolean);
   const latest = useRef(allCols);
   latest.current = allCols;
@@ -219,6 +221,20 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
   })();
   const rowActs = (r) => (rowActions ? Children.toArray(withIcons(rowActions(r))) : []);
 
+  const sortPop = (
+        <Pop cls="dt-sort" align="right" button={(open, toggle) => <button type="button" className="t-text on-line" onClick={toggle}><Icon name="sort" size={15} />{t('tbSort')}{sorting[0] ? `: ${label(table.getColumn(sorting[0].id) || { columnDef: {}, id: sorting[0].id })}` : ''}<Icon name="chevron" size={12} /></button>}>
+            {(close) => (
+              <>
+                <div className="dt-menu-h">{t('tbSortBy')}</div>
+                {table.getAllLeafColumns().filter((c) => c.getIsVisible()).map((c) => {
+                  const cur = sorting[0]?.id === c.id ? (sorting[0].desc ? 'desc' : 'asc') : '';
+                  return <button key={c.id} type="button" className={cur ? 'on' : ''} onClick={() => { setSorting([{ id: c.id, desc: cur === 'asc' }]); close(); }}>{label(c)}<i>{cur === 'asc' ? '↑' : cur === 'desc' ? '↓' : ''}</i></button>;
+                })}
+                {sorting.length > 0 && <button type="button" onClick={() => { setSorting([]); close(); }}>{t('tbClear')}</button>}
+              </>
+            )}
+          </Pop>
+  );
   return (
     <div className={`dt${full ? ' full' : ''}`} data-density={density}>
       {exportMenu}
@@ -256,6 +272,7 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
             <label key={c.id} className="chk"><input type="checkbox" checked={c.getIsVisible()} onChange={c.getToggleVisibilityHandler()} />{label(c)}</label>
           ))}
         </Pop>
+        {phone && sortPop}
         <span className="grow" />
         <div className="dt-seg" role="group" aria-label={t('tbDensity')}>
           {DENSITY.map((d, n) => <button key={d} type="button" className={density === d ? 'on' : ''} title={t(`tbD_${d}`)} aria-label={t(`tbD_${d}`)} aria-pressed={density === d} onClick={() => setDens(d)}><i className={`dens dens-${n}`} /></button>)}
@@ -271,18 +288,7 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
             <button key={q.key} type="button" className={`chip${quickKey === q.key ? ' on' : ''}`} onClick={() => { setQuickKey(q.key); goto(0); }}>{q.label}<b>{i === 0 ? rows.length : quickCounts[i - 1]}</b></button>
           ))}
           <span className="grow" />
-          <Pop cls="dt-sort" align="right" button={(open, toggle) => <button type="button" className="t-text on-line" onClick={toggle}><Icon name="sort" size={15} />{t('tbSort')}{sorting[0] ? `: ${label(table.getColumn(sorting[0].id) || { columnDef: {}, id: sorting[0].id })}` : ''}<Icon name="chevron" size={12} /></button>}>
-            {(close) => (
-              <>
-                <div className="dt-menu-h">{t('tbSortBy')}</div>
-                {table.getAllLeafColumns().filter((c) => c.getIsVisible()).map((c) => {
-                  const cur = sorting[0]?.id === c.id ? (sorting[0].desc ? 'desc' : 'asc') : '';
-                  return <button key={c.id} type="button" className={cur ? 'on' : ''} onClick={() => { setSorting([{ id: c.id, desc: cur === 'asc' }]); close(); }}>{label(c)}<i>{cur === 'asc' ? '↑' : cur === 'desc' ? '↓' : ''}</i></button>;
-                })}
-                {sorting.length > 0 && <button type="button" onClick={() => { setSorting([]); close(); }}>{t('tbClear')}</button>}
-              </>
-            )}
-          </Pop>
+          {!phone && sortPop}
         </div>
       )}
 

@@ -7,11 +7,19 @@ const dhakaToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Dhak
 // Date range of a period in Asia/Dhaka. 'total' has no limits.
 function range(period, today = dhakaToday()) {
   const [y, m] = today.split('-');
-  if (period === 'day') return { from: today, to: today };
+  const ymd = (dt) => dt.toISOString().slice(0, 10);
+  const day = new Date(`${today}T00:00:00Z`);
+  const monday = new Date(day); monday.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7)); // weeks run Monday to Sunday
+  const plus = (dt, n) => { const x = new Date(dt); x.setUTCDate(x.getUTCDate() + n); return x; };
+  if (period === 'day' || period === 'today') return { from: today, to: today };
+  if (period === 'week') return { from: ymd(monday), to: ymd(plus(monday, 6)) };
+  if (period === 'last_week') return { from: ymd(plus(monday, -7)), to: ymd(plus(monday, -1)) };
   if (period === 'month') return { from: `${y}-${m}-01`, to: `${y}-${m}-31` };
+  if (period === 'last_month') { const f = new Date(Date.UTC(Number(y), Number(m) - 2, 1)); const l = new Date(Date.UTC(Number(y), Number(m) - 1, 0)); return { from: ymd(f), to: ymd(l) }; }
   if (period === 'year') return { from: `${y}-01-01`, to: `${y}-12-31` };
+  if (period === 'last_year') return { from: `${Number(y) - 1}-01-01`, to: `${Number(y) - 1}-12-31` };
   if (period === 'total') return { from: '0001-01-01', to: '9999-12-31' };
-  throw Object.assign(new Error('period must be day, month, year or total'), { status: 400 });
+  throw Object.assign(new Error('period must be today, week, last_week, month, last_month, year, last_year or total'), { status: 400 });
 }
 
 // Home-page numbers for one period. A figure is included only when the user may see its module; money figures need the money tick.

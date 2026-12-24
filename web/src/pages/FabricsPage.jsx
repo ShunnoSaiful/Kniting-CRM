@@ -15,7 +15,7 @@ import ApproveItems, { StatusBadge } from '../components/ApproveItems.jsx';
 import JobPicker from '../components/JobPicker.jsx';
 import JobInfo from '../components/JobInfo.jsx';
 import JobBoxes from '../components/JobBoxes.jsx';
-import { ChallanSheet, useCompany } from '../components/Documents.jsx';
+import { ChallanSheet, ReceiptSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
 import { Inp, Sel } from '../components/Inputs.jsx';
 import { canDo, PrintGate } from '../lib/perm.jsx';
@@ -78,7 +78,7 @@ export default function FabricsPage({ kind, user }) {
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
             {outgoing && r.bill_type === 'pending' && canBill && <button className="link" onClick={() => billNow(r.id)}>{t('billNow')}</button>}
-            {outgoing && <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>}
+            {outgoing && <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id, print: true })}>{t('print')}</button></PrintGate>}
             {outgoing && <ApproveItems user={user} apiBase={api_} row={r} onDone={load} />}
             {canDo(user, kind, 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
@@ -86,7 +86,7 @@ export default function FabricsPage({ kind, user }) {
         )}
       />
       {dialog?.type === 'form' && <Form kind={kind} api_={api_} id={dialog.id} onClose={() => setDialog(null)} onSaved={done} />}
-      {dialog?.type === 'view' && <View kind={kind} api_={api_} id={dialog.id} user={user} onClose={() => { setDialog(null); load(); }} />}
+      {dialog?.type === 'view' && <View kind={kind} api_={api_} id={dialog.id} autoPrint={dialog.print} user={user} onClose={() => { setDialog(null); load(); }} />}
       {dialog?.type === 'delete' && <Delete api_={api_} row={dialog.row} onClose={() => setDialog(null)} onDeleted={done} />}
     </section>
   );
@@ -197,7 +197,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
           <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
           <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
           {incoming && <Field label={t('referenceBill')} value={form.reference_bill_no} onChange={set('reference_bill_no')} />}
-          <Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} />
+          <Field as="textarea" rows={2} label={t('remarks')} value={form.remarks} onChange={set('remarks')} />
         </div>
         <JobBoxes lines={lines} />
         <div className="lines-box tall">
@@ -253,7 +253,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
   );
 }
 
-function View({ kind, api_, id, user, onClose }) {
+function View({ kind, api_, id, user, onClose, autoPrint }) {
   const { t, money } = useI18n();
   const co = useCompany();
   const outgoing = kind === 'fabrics_delivery';
@@ -262,6 +262,8 @@ function View({ kind, api_, id, user, onClose }) {
   const [printing, setPrinting] = useState(false);
   const reload = () => api('GET', `${api_}/${id}`).then(setData);
   useEffect(() => { reload(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [autoDone, setAutoDone] = useState(false);
+  useEffect(() => { if (autoPrint && data && data.challan.approved_at && !autoDone) { setAutoDone(true); print(); } }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return null;
   const c = data.challan;
   const approved = !!c.approved_at;
@@ -271,7 +273,7 @@ function View({ kind, api_, id, user, onClose }) {
   async function approve(mode) { setError(''); try { await api('POST', `${api_}/${id}/approve`, { mode }); await reload(); } catch (e) { fail(e); } }
   async function print() {
     setError('');
-    try { await api('GET', `${api_}/${id}/print`); setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => setPrinting(false), { once: true }); printNow(); }, 150); }
+    try { await api('GET', `${api_}/${id}/print`); setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => { setPrinting(false); if (autoPrint) onClose(); }, { once: true }); printNow(); }, 150); }
     catch (e) { fail(e); }
   }
   const sheet = {
@@ -282,9 +284,12 @@ function View({ kind, api_, id, user, onClose }) {
       fGsm: l.attributes.f_gsm || [], sl: l.attributes.sl || [], roll: /^\d+$/.test(l.roll || '') ? `${l.roll} Roll` : l.roll, rollCount: /^\d+$/.test(l.roll || '') ? Number(l.roll) : 0, qty: l.qty,
     })),
   };
+  if (autoPrint && outgoing && approved) return printing ? createPortal(<div className="printable print-only"><ChallanSheet co={co} d={sheet} kind="fabrics_delivery" approval={{ userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode }} /></div>, document.body) : null;
   return (
-    <Modal title={`${(outgoing ? c.challan_no : c.external_challan_no) || ''} — ${c.party_name_en}`} onClose={onClose} xwide>
-      <div className="kv">
+    <Modal title={`${(outgoing ? c.challan_no : c.external_challan_no) || ''} — ${c.party_name_en}`} onClose={onClose} xwide onPrint={outgoing ? print : undefined} printDisabled={!approved} printTitle={approved ? '' : t('awaitingApproval')}>
+      {outgoing && co && <div className="paper"><ChallanSheet co={co} d={sheet} kind="fabrics_delivery" approval={approved ? { userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode } : null} /></div>}
+      {!outgoing && co && <div className="paper"><ReceiptSheet co={co} d={{ challanNo: c.external_challan_no, date: ddmmyy(c.doc_date), party: c.party_name_en, referenceBill: c.reference_bill_no || '', vehicle: c.vehicle_no || '', receivedBy: c.received_by || '', lines: c.lines.map((l) => ({ job: l.job_code, buyer: l.buyer, order: l.order_no, ft: l.fabric_type, roll: l.roll, qty: l.qty })) }} /></div>}
+      {false && <div className="kv">
         <p><strong>{outgoing ? t('challanNo') : t('senderChallan')}:</strong> {outgoing ? c.challan_no : c.external_challan_no}</p>
         {outgoing && <p><strong>Gate Pass:</strong> {c.gate_pass_no}</p>}
         <p><strong>{t('date')}:</strong> {c.doc_date}</p>
@@ -299,13 +304,12 @@ function View({ kind, api_, id, user, onClose }) {
           ))}</tbody>
           <tfoot><tr><td colSpan={3}>{t('total')}</td><td className="num"><strong>{kg(c.total_qty)}</strong></td>{showRate && <td />}</tr></tfoot>
         </table>
-      </div>
+      </div>}
       {outgoing && <p className="approval-line">{approved ? <span className="badge ok">{t('approvedBy')} {c.approved_by_name}</span> : <span className="badge wait">{t('awaitingApproval')}</span>}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       {outgoing && (
         <div className="form-actions">
           {!approved && user.is_authorizer && <><button type="button" onClick={() => approve('online')}>{t('approveOnline')}</button><button type="button" className="secondary" onClick={() => approve('offline')}>{t('approveOffline')}</button></>}
-          <PrintGate><button type="button" className="secondary" disabled={!approved} onClick={print} title={approved ? '' : t('awaitingApproval')}>{t('print')}</button></PrintGate>
         </div>
       )}
       <h3>{t('history')}</h3>

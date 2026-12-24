@@ -15,7 +15,7 @@ import JobInfo from '../components/JobInfo.jsx';
 import JobBoxes from '../components/JobBoxes.jsx';
 import { ChallanSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
-import { Inp } from '../components/Inputs.jsx';
+import { Inp, Sel } from '../components/Inputs.jsx';
 import { canDo, PrintGate } from '../lib/perm.jsx';
 import { useSearchParams } from 'react-router-dom';
 import ApproveItems, { StatusBadge } from '../components/ApproveItems.jsx';
@@ -69,7 +69,7 @@ export default function ChallanPage({ kind, user }) {
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
-            <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>
+            <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id, print: true })}>{t('print')}</button></PrintGate>
             <ApproveItems user={user} apiBase={api_} row={r} onDone={load} />
             {canDo(user, kind, 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
@@ -77,7 +77,7 @@ export default function ChallanPage({ kind, user }) {
         )}
       />
       {dialog?.type === 'form' && <Form kind={kind} api_={api_} id={dialog.id} onClose={() => setDialog(null)} onSaved={done} />}
-      {dialog?.type === 'view' && <View kind={kind} api_={api_} id={dialog.id} user={user} onClose={() => { setDialog(null); load(); }} />}
+      {dialog?.type === 'view' && <View kind={kind} api_={api_} id={dialog.id} autoPrint={dialog.print} user={user} onClose={() => { setDialog(null); load(); }} />}
       {dialog?.type === 'delete' && <Delete api_={api_} row={dialog.row} onClose={() => setDialog(null)} onDeleted={done} />}
     </section>
   );
@@ -144,7 +144,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
           <Field label={t('vehicle')} value={form.vehicle_no} onChange={set('vehicle_no')} />
           <Field label={t('receivedByName')} value={form.received_by} onChange={set('received_by')} />
           <Field label={t('receiverContact')} value={form.receiver_contact} onChange={set('receiver_contact')} />
-          <Field label={t('remarks')} value={form.remarks} onChange={set('remarks')} />
+          <Field as="textarea" rows={2} label={t('remarks')} value={form.remarks} onChange={set('remarks')} />
                 </div>
         <JobBoxes lines={lines} />
         <div className="lines-box tall">
@@ -158,10 +158,10 @@ function Form({ kind, api_, id, onClose, onSaved }) {
                     : <JobPicker partyId={kind === 'yarn_delivery' ? null : form.party_id} anyParty label={`job ${i + 1}`} onChange={(job) => pickJob(i, job)} />}</td>
                   <td className="job-info"><JobInfo job={l.job} boxes /></td>
                   <td className="col-count">{l.job ? (
-                    <select value={l.yarn_key} onChange={(e) => setLine(i, { yarn_key: e.target.value })} aria-label={`yarn ${i + 1}`}>
+                    <Sel value={l.yarn_key} onChange={(e) => setLine(i, { yarn_key: e.target.value })} aria-label={`yarn ${i + 1}`}>
                       <option value="">—</option>
                       {(l.job.yarn || []).map((y) => <option key={yarnKey(y)} value={yarnKey(y)}>{yarnText(y)}</option>)}
-                    </select>) : <span className="muted">—</span>}</td>
+                    </Sel>) : <span className="muted">—</span>}</td>
                   <td><Inp value={l.bag_ctn} onChange={(e) => setLine(i, { bag_ctn: e.target.value })} aria-label={`bag ${i + 1}`} /></td>
                   <td><Inp type="number" min="0" step="0.001" className="num" value={l.delivery_qty} onChange={(e) => setLine(i, { delivery_qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
                   <td className="x">{lines.length > 1 && <button type="button" className="link danger" onClick={() => setLines(lines.filter((_, x) => x !== i))} aria-label={`remove ${i + 1}`}>×</button>}</td>
@@ -193,7 +193,7 @@ function Form({ kind, api_, id, onClose, onSaved }) {
   );
 }
 
-function View({ kind, api_, id, user, onClose }) {
+function View({ kind, api_, id, user, onClose, autoPrint }) {
   const { t } = useI18n();
   const co = useCompany();
   const [data, setData] = useState(null);
@@ -201,6 +201,8 @@ function View({ kind, api_, id, user, onClose }) {
   const [printing, setPrinting] = useState(false);
   const reload = () => api('GET', `${api_}/${id}`).then(setData);
   useEffect(() => { reload(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [autoDone, setAutoDone] = useState(false);
+  useEffect(() => { if (autoPrint && data && data.challan.approved_at && !autoDone) { setAutoDone(true); print(); } }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return null;
   const c = data.challan;
   const approved = !!c.approved_at;
@@ -212,7 +214,7 @@ function View({ kind, api_, id, user, onClose }) {
   }
   async function print() {
     setError('');
-    try { await api('GET', `${api_}/${id}/print`); setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => setPrinting(false), { once: true }); printNow(); }, 150); }
+    try { await api('GET', `${api_}/${id}/print`); setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => { setPrinting(false); if (autoPrint) onClose(); }, { once: true }); printNow(); }, 150); }
     catch (err) { setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError')); }
   }
 
@@ -226,21 +228,11 @@ function View({ kind, api_, id, user, onClose }) {
     })),
   };
 
+  if (autoPrint && approved) return printing ? createPortal(<div className="printable print-only"><ChallanSheet co={co} d={sheet} kind={kind} approval={{ userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode }} /></div>, document.body) : null;
   return (
-    <Modal title={`${c.challan_no} — ${c.party_name_en}`} onClose={onClose} xwide>
-      <div className="kv">
-        <p><strong>{t('challanNo')}:</strong> {c.challan_no}</p>
-        <p><strong>Gate Pass:</strong> {c.gate_pass_no}</p>
-        <p><strong>{t('date')}:</strong> {c.doc_date}</p>
-        <p><strong>{t('vehicle')}:</strong> {c.vehicle_no}</p>
-        <table>
-          <thead><tr><th>Job ID</th><th>{t('details')}</th><th>Bag/CTN</th><th className="num">{t('qtyKg')}</th></tr></thead>
-          <tbody>{c.lines.map((l) => (
-            <tr key={l.job_id}><td>{l.job_code}</td><td>{[l.buyer, l.order_no].filter(Boolean).join(' · ')}<br /><span className="muted">{l.yarn.map((y) => [y.count, y.brand, y.lot].filter(Boolean).join(' ')).join(' + ')}</span></td>
-              <td>{l.bag_ctn}</td><td className="num">{kg(l.delivery_qty)}</td></tr>
-          ))}</tbody>
-          <tfoot><tr><td colSpan={3}>{t('total')}</td><td className="num"><strong>{kg(c.total_qty)}</strong></td></tr></tfoot>
-        </table>
+    <Modal title={`${c.challan_no} — ${c.party_name_en}`} onClose={onClose} xwide onPrint={print} printDisabled={!approved} printTitle={approved ? '' : t('awaitingApproval')}>
+      <div className="paper">
+        <ChallanSheet co={co} d={sheet} kind={kind} approval={approved ? { userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode } : null} />
       </div>
       <p className="approval-line">
         {approved ? <span className="badge ok">{t('approvedBy')} {c.approved_by_name}</span> : <span className="badge wait">{t('awaitingApproval')}</span>}
@@ -248,7 +240,6 @@ function View({ kind, api_, id, user, onClose }) {
       {error && <p className="error" role="alert">{error}</p>}
       <div className="form-actions">
         {!approved && user.is_authorizer && <><button type="button" onClick={() => approve('online')}>{t('approveOnline')}</button><button type="button" className="secondary" onClick={() => approve('offline')}>{t('approveOffline')}</button></>}
-        <PrintGate><button type="button" className="secondary" disabled={!approved} onClick={print} title={approved ? '' : t('awaitingApproval')}>{t('print')}</button></PrintGate>
       </div>
       <h3>{t('history')}</h3>
       <ul>{data.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} — {h.action} — {h.by}</li>)}</ul>

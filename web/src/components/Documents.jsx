@@ -43,7 +43,7 @@ const Sign = ({ labels }) => (
     const text = typeof l === 'string' ? l : l.label;
     const ap = typeof l === 'string' ? null : l.approval;
     return (
-      <div key={text}>
+      <div key={text} className={/authori[sz]ed|অনুমোদনকারী/i.test(text) ? 'is-auth' : undefined}>
         {ap && <div className="doc-approval">{ap.mode !== 'offline' && <SignatureImage userId={ap.userId} className="doc-sig-img" />}{ap.mode !== 'offline' && <div>{ap.name}</div>}</div>}
         <span />{text}
       </div>
@@ -167,6 +167,38 @@ export function BillSheet({ co, d }) {
 }
 
 // d: { voucherNo, date, account, receivedFrom, lines: [{particulars, amount}] }
+// Fabrics received from a party: the same kind of A4 form as the challans, with the sender's challan number.
+export function ReceiptSheet({ co, d }) {
+  const { lang } = useI18n();
+  const L = (en, bn) => (lang === 'bn' ? bn : en);
+  const rows = pad(d.lines, 6);
+  const totalQty = d.lines.reduce((x, l) => x + Number(l.qty || 0), 0);
+  return (
+    <article className="doc doc-challan">
+      <section className="doc-half">
+        <Head co={co}><Box>{L('FABRICS RECEIVED', 'কাপড় গ্রহণ')}</Box></Head>
+        <div className="doc-topline">
+          <div><b>{L("Sender's Challan No", 'প্রেরকের চালান নং')}:</b><br /><b>{d.challanNo}</b></div>
+          <div className="doc-centre" />
+          <div><b>{L('Date', 'তারিখ')}: {d.date}</b></div>
+        </div>
+        <div className="doc-party">
+          <div><b>{L('Party', 'পার্টি')}: {d.party}</b><br /><b>{L('Reference Bill', 'রেফারেন্স বিল')}: {d.referenceBill}</b></div>
+          <div><b>{L('Vehicle No', 'গাড়ি নং')}: {d.vehicle}</b><br /><b>{L('Received By', 'গ্রহণকারী')}: {d.receivedBy}</b></div>
+        </div>
+        <table>
+          <thead><tr><th>{L('SL', 'ক্র.')}</th><th>Job ID</th><th>{L('Buyer', 'বায়ার')}</th><th>{L('Order', 'অর্ডার')}</th><th>F/T</th><th>{L('Roll', 'রোল')}</th><th>{L('Quantity', 'পরিমাণ')}</th></tr></thead>
+          <tbody>{rows.map((l, i) => l.blank ? <tr key={l.key} className="blank-row"><td>{i + 1}</td>{Array.from({ length: 6 }, (_, k) => <td key={k} />)}</tr> : (
+            <tr key={l.job}><td>{i + 1}</td><td>{l.job}</td><td>{l.buyer}</td><td>{l.order}</td><td>{l.ft}</td><td>{l.roll}</td><td>{l.qty} Kg</td></tr>
+          ))}</tbody>
+          <tfoot><tr><td colSpan={6} className="num-c">{L('Total', 'মোট')}</td><td>{totalQty} KG</td></tr></tfoot>
+        </table>
+        <Sign labels={[L('Received By', 'গ্রহণকারী'), L('Store Incharge', 'স্টোর ইনচার্জ'), L('Authorised By', 'অনুমোদনকারী')]} />
+      </section>
+    </article>
+  );
+}
+
 export function VoucherSheet({ co, d }) {
   const { lang, money } = useI18n();
   const L = (en, bn) => (lang === 'bn' ? bn : en);
@@ -245,7 +277,7 @@ export function PaySlip({ co, r, month }) {
         {lines.map(([k, v], i) => <tr key={k}><td>{k}</td><td className="num">{i === 0 ? `(${whole(v)})` : whole(v)}</td></tr>)}
         {r.deduction > 0 && <tr><td>{L('Advance / Fine', 'অগ্রিম/জরিমানা')} <i>({L('deducted', 'কর্তন')})</i></td><td className="num">− {whole(r.deduction)}</td></tr>}
       </tbody><tfoot><tr><td>{L('Total Amount', 'মোট টাকা')}</td><td className="num">{whole(r.total_amount)}</td></tr></tfoot></table>
-      <footer className="doc-sign">{[L('Received By', 'গ্রহণকারী'), L('Authorised By', 'অনুমোদনকারী')].map((x) => <div key={x}><span />{x}</div>)}</footer>
+      <footer className="doc-sign">{[L('Received By', 'গ্রহণকারী'), L('Authorised By', 'অনুমোদনকারী')].map((x) => <div key={x} className={/authori|অনুমোদন/i.test(x) ? 'is-auth' : undefined}><span />{x}</div>)}</footer>
     </article>
   );
 }

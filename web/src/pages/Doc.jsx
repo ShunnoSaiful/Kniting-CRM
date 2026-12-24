@@ -42,7 +42,7 @@ async function openFile(path, andPrint) {
 const SECTIONS = {
   profile: { create: 'dcCreateProfile', fields: [['serial_no', 'dcSerial'], ['machine_type', 'dcMachine'], ['fabric_type', 'dcFabricType'], ['qty', 'dcQty'], ['lycra', 'dcLycra'], ['dia', 'dcDia'], ['gauge', 'dcGauge'], ['feeder', 'dcFeeder'], ['capacity', 'dcCapacity'], ['brand', 'dcBrand'], ['name', 'dcName'], ['position', 'dcPosition'], ['contact', 'dcContact']] },
   quotation: { create: 'dcCreateNew', fields: [['serial_no', 'dcSerial'], ['category', 'dcCategory'], ['description', 'dcDescription'], ['gauge', 'dcGauge'], ['yarn_category', 'dcYarnCat'], ['yarn_sub_category', 'dcYarnSub'], ['remarks', 'remarks'], ['price', 'dcPrice']] },
-  notice: { create: 'dcCreateNotice', fields: [['description', 'dcDescription']], date: true },
+  notice: { create: 'dcCreateNotice', fields: [['name', 'dcName'], ['description', 'dcDescription']], date: true },
 };
 
 export function RecordPage({ section, user }) {
@@ -64,7 +64,7 @@ export function RecordPage({ section, user }) {
       </div>
       <DataTable
         columns={[
-          { key: 'description', label: t('dcDescription') },
+          { key: 'description', label: t(section === 'notice' ? 'dcName' : 'dcDescription') },
           { key: 'created_at', label: t('dcCreated'), render: (r) => day(r.created_at) },
           { key: 'created_by_name', label: t('dcBy') },
         ]}
@@ -105,9 +105,9 @@ function RecordForm({ section, id, onClose, onSaved }) {
       <form onSubmit={save} className="job-form">
         <div className="grid3">
           {spec.date && <Field label={t('date')} type="date" value={f.doc_date || ''} onChange={set('doc_date')} required />}
-          {spec.fields.filter(([k]) => section !== 'profile' || ['name', 'position', 'contact'].includes(k)).map(([k, l]) => (k === 'description' && section === 'notice'
+          {spec.fields.filter(([k]) => section !== 'profile' || ['name', 'position', 'contact'].includes(k)).map(([k, l]) => (k === 'description'
             ? <label key={k} style={{ gridColumn: '1 / -1' }}>{t(l)}<Txt rows="6" value={f[k] || ''} onChange={set(k)} required /></label>
-            : <Field key={k} label={t(l)} value={f[k] || ''} onChange={set(k)} />))}
+            : <Field key={k} label={t(l)} value={f[k] || ''} onChange={set(k)} required={section === 'notice' && k === 'name'} />))}
         </div>
         {section === 'profile' && (
           <div className="people-box">
@@ -130,7 +130,8 @@ function RecordForm({ section, id, onClose, onSaved }) {
 function RecordView({ section, id, co, print, onClose }) {
   const { t } = useI18n();
   const [r, setR] = useState(null);
-  useEffect(() => { api('GET', `/api/doc/records/${section}/${id}`).then(setR); }, [section, id]);
+  const [qrows, setQrows] = useState(null);
+  useEffect(() => { api('GET', `/api/doc/records/${section}/${id}`).then(setR); if (section === 'quotation') api('GET', '/api/doc/quotation-rows').then(setQrows); }, [section, id]);
   if (!r) return null;
   const doPrint = async () => {
     if (section === 'quotation') print(<QuotationSheet co={co} rows={await api('GET', '/api/doc/quotation-rows')} />);
@@ -138,14 +139,10 @@ function RecordView({ section, id, co, print, onClose }) {
     else print(<NoticeSheet co={co} r={r} />);
   };
   return (
-    <Modal title={r.description} onClose={onClose} wide>
-      <div className="toolbar"><PrintGate><button onClick={doPrint}>{section === 'quotation' ? t('dcPrintList') : t('print')}</button></PrintGate></div>
-      <dl className="view-list">
-        {section === 'notice' && <><dt>{t('date')}</dt><dd>{day(r.doc_date)}</dd></>}
-        {SECTIONS[section].fields.filter(([k]) => section !== 'profile' || ['name', 'position', 'contact'].includes(k)).map(([k, l]) => <Fragment key={k}><dt>{t(l)}</dt><dd>{r.data[k]}</dd></Fragment>)}
-        {section === 'profile' && (r.data.machines || []).map((m, i) => <Fragment key={`m${i}`}><dt>{i + 1}. {t('dcSerial')} {m.serial_no}</dt><dd>{[m.machine_type, m.fabric_type, m.lycra, m.dia && `${t('dcDia')} ${m.dia}`, m.gauge, m.feeder, m.capacity, m.brand, m.qty].filter(Boolean).join(' · ')}</dd></Fragment>)}
-        <dt>{t('dcBy')}</dt><dd>{r.created_by_name}</dd><dt>{t('dcCreated')}</dt><dd>{day(r.created_at)}</dd>
-      </dl>
+    <Modal title={r.description} onClose={onClose} xwide onPrint={doPrint}>
+      <div className="paper">
+        {section === 'quotation' ? (qrows && <QuotationSheet co={co} rows={qrows} />) : section === 'profile' ? <ProfileSheet co={co} d={r.data} /> : <NoticeSheet co={co} r={r} />}
+      </div>
     </Modal>
   );
 }
@@ -171,6 +168,7 @@ function NoticeSheet({ co, r }) {
     <article className="doc">
       <Head co={co} bank={false}><div className="doc-topline"><div /><div /><div><b>{lang === 'bn' ? 'তারিখ' : 'Date'}: {dmy(r.doc_date)}</b></div></div></Head>
       <h2 style={{ textAlign: 'center', textDecoration: 'underline', margin: '10mm 0 6mm' }}>{lang === 'bn' ? 'নোটিস' : 'NOTICE'}</h2>
+      {r.data.name && <p style={{ textAlign: 'center', fontWeight: 700, margin: '0 0 6mm' }}>{r.data.name}</p>}
       <p style={{ whiteSpace: 'pre-wrap', fontSize: '11pt', lineHeight: 1.7 }}>{r.data.description}</p>
       <p style={{ marginTop: '30mm' }}>{lang === 'bn' ? 'কর্তৃপক্ষ' : 'Authority'}</p>
     </article>
@@ -310,7 +308,7 @@ function UploadForm({ url, accept, extra = [], base = {}, onClose, onSaved }) {
     <Modal title={t('dcUpload')} onClose={onClose}>
       <form onSubmit={save} className="job-form">
         <label>{t('dcFile')}<Inp type="file" accept={accept} onChange={(e) => setFile(e.target.files[0] || null)} required /></label>
-        <Field label={t('dcDescription')} value={f.description || ''} onChange={(e) => setF({ ...f, description: e.target.value })} />
+        <Field as="textarea" rows={2} label={t('dcDescription')} value={f.description || ''} onChange={(e) => setF({ ...f, description: e.target.value })} />
         {extra.map(([k, l]) => <Field key={k} label={t(l)} value={f[k] || ''} onChange={(e) => setF({ ...f, [k]: e.target.value })} />)}
         {error && <p className="error" role="alert">{error}</p>}
         <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit" disabled={busy}>{t('save')}</button></div>
@@ -454,9 +452,9 @@ function LcView({ id, co, print, onClose }) {
     try { await downloadLcPdf(document.querySelector('.lc-preview'), id, `LC-${lc.data.lc_no || id}`); } finally { setBusy(false); }
   };
   return (
-    <Modal title={t('dcViewDoc')} onClose={onClose} wide>
-      {lc && <div className="lc-preview"><LcSet co={co} lc={lc} /></div>}
-      <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button>{lc && <PrintGate><button type="button" className="secondary" disabled={busy} onClick={downloadWord}>{busy ? '…' : t('dcDownloadWord')}</button><button type="button" className="secondary" disabled={busy} onClick={download}>{busy ? '…' : t('dcDownloadPdf')}</button><button type="button" onClick={() => print(<LcSet co={co} lc={lc} />)}>{t('print')}</button></PrintGate>}</div>
+    <Modal title={t('dcViewDoc')} onClose={onClose} xwide onPrint={lc ? () => print(<LcSet co={co} lc={lc} />) : undefined}>
+      {lc && <div className="paper"><div className="lc-preview"><LcSet co={co} lc={lc} /></div></div>}
+      <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button>{lc && <PrintGate><button type="button" className="secondary" disabled={busy} onClick={downloadWord}>{busy ? '…' : t('dcDownloadWord')}</button><button type="button" className="secondary" disabled={busy} onClick={download}>{busy ? '…' : t('dcDownloadPdf')}</button></PrintGate>}</div>
     </Modal>
   );
 }
@@ -561,7 +559,7 @@ function PiForm({ party, id, onClose, onSaved }) {
           <Field label={t('dcQuantity')} value={f.quantity || ''} onChange={set('quantity')} />
           <Field label={t('dcUnitPrice')} value={f.price || ''} onChange={set('price')} />
           <label>{t('dcAmount')}<Inp value={amount || f.amount || ''} readOnly className="readonly" tabIndex={-1} /></label>
-          <div style={{ gridColumn: 'span 3' }}><Field label={t('remarks')} value={f.remarks || ''} onChange={set('remarks')} /></div>
+          <div style={{ gridColumn: 'span 3' }}><Field as="textarea" rows={2} label={t('remarks')} value={f.remarks || ''} onChange={set('remarks')} /></div>
         </div>
         {!id && info.has_previous && <p className="muted">{t('dcCarried')}</p>}
         <div className="grid4">
@@ -580,14 +578,8 @@ function PiView({ id, co, print, onClose }) {
   useEffect(() => { api('GET', `/api/doc/pi/${id}`).then(setPi); }, [id]);
   if (!pi) return null;
   return (
-    <Modal title={`PI — ${pi.pi_no}`} onClose={onClose} wide>
-      <div className="toolbar"><PrintGate><button onClick={() => print(<PiSheet co={co} pi={pi} />)}>{t('print')}</button></PrintGate></div>
-      <dl className="view-list">
-        <dt>{t('dcPiNo')}</dt><dd>{pi.pi_no}</dd><dt>{t('date')}</dt><dd>{day(pi.doc_date)}</dd>
-        <dt>{t('dcPartyName')}</dt><dd>{pi.party_name}</dd><dt>{t('dcAddress')}</dt><dd>{pi.party_address}</dd>
-        <dt>{t('dcDescription')}</dt><dd>{pi.data.description}</dd><dt>{t('dcQuantity')}</dt><dd>{pi.data.quantity}</dd><dt>{t('dcUnitPrice')}</dt><dd>{pi.data.price}</dd><dt>{t('dcAmount')}</dt><dd>{pi.data.amount}</dd>
-        {PI_TERMS.map(([k, l]) => [<dt key={k + 't'}>{t(l)}</dt>, <dd key={k}>{pi.data[k]}</dd>])}
-      </dl>
+    <Modal title={`PI — ${pi.pi_no}`} onClose={onClose} xwide onPrint={() => print(<PiSheet co={co} pi={pi} />)}>
+      <div className="paper"><PiSheet co={co} pi={pi} /></div>
     </Modal>
   );
 }

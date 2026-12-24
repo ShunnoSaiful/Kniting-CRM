@@ -618,3 +618,107 @@
   .main .table-wrap table:not(.cards) th, .main .table-wrap table:not(.cards) td { padding-left: 8px; padding-right: 8px; }
   .main .table-wrap { -webkit-overflow-scrolling: touch; }
 }
+/* Date picker: the dropdown is only as big as the calendar. */
+.mantine-Popover-dropdown { width: auto !important; min-width: 0 !important; max-width: calc(100vw - 16px) !important; padding: 8px !important; }
+.mantine-Popover-dropdown table { width: 266px !important; min-width: 0 !important; max-width: 100% !important; table-layout: fixed; display: table !important; border: 0 !important; background: transparent !important; box-shadow: none !important; }
+.mantine-Popover-dropdown tr { display: table-row !important; border: 0 !important; background: none !important; padding: 0 !important; margin: 0 !important; }
+.mantine-Popover-dropdown th, .mantine-Popover-dropdown td { display: table-cell !important; padding: 0 !important; border: 0 !important; background: transparent !important; text-align: center !important; width: auto !important; height: auto !important; }
+.mantine-Popover-dropdown td::before { content: none !important; }
+.mantine-Popover-dropdown td button, .mantine-Popover-dropdown th button { box-shadow: none; }
+@media screen and (max-width: 760px) {
+  .dt .tbl-tools { grid-template-columns: repeat(6, 1fr); }
+  .dt .tbl-tools .dt-seg, .dt .tbl-tools .grow { display: none; }
+  .dt .tbl-tools .t-text.on-line { width: 100%; }
+  .job-form .grid4 > *, .job-form .grid4 input, .job-form .grid4 select { width: 100%; max-width: 100%; field-sizing: fixed; }
+}
+.fit-outer { width: 100%; overflow: hidden; }
+.fit-inner { width: max-content; min-width: 100%; }
+@media print { .fit-inner { zoom: 1 !important; width: auto; } }
+@media screen { .fit-inner .doc-monthly { overflow: visible; } }
+/* Filled buttons never touch: tab rows get a gap, and only the chosen tab is filled. */
+@media screen {
+  .page-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+  .page-tabs button { height: 38px; padding: 0 16px; border-radius: 10px; background: var(--panel); color: var(--ink); border: 1px solid var(--line-strong); box-shadow: none; font-weight: 500; }
+  .page-tabs button:hover:not(:disabled) { background: var(--accent-soft); color: var(--accent); }
+  .page-tabs button.on, .page-tabs button[aria-selected=true] { background: var(--accent); color: var(--accent-ink, #fff); border-color: var(--accent); }
+  .toolbar, .tbl-tools, .dt-quick, .head-right, .row-acts, .btn-row, .filters { gap: 8px; }
+  /* Salary: slimmer columns so every column fits */
+  .sheet-edit th, .sheet-edit td { padding: 6px 4px; }
+  .sheet-edit input.cell { width: 48px !important; padding: 0 4px; }
+  .sheet-edit input.cell.cell-text { width: 90px !important; }
+}
+@media screen { .sheet-edit input.cell { width: 56px !important; } }
+/* View dialogs show the document the way it prints: a white A4 sheet on a grey desk. */
+@media screen {
+  .paper { background: #e9ecef; padding: 16px; border-radius: 12px; margin: 0 0 14px; overflow-x: auto; }
+  .paper .sheet, .paper .doc, .paper > div { background: #fff; color: #000; box-shadow: 0 2px 14px rgba(22,32,42,.18); margin: 0 auto; max-width: 210mm; border-radius: 2px; }
+  .paper table { border-radius: 0; box-shadow: none; display: table; white-space: normal; overflow: visible; }
+  .paper th, .paper td { border-radius: 0; }
+}
+@media screen and (max-width: 760px) { .paper { padding: 8px; } .paper .sheet, .paper > div { min-width: 600px; } }
+@media screen { .paper .sheet table, .paper .printable table, .paper table { width: 100%; } .paper th, .paper td { font-size: 10.5px !important; padding: 4px 5px !important; } .paper .sheet-head h1, .paper h1 { font-size: 24px; } }
+@media screen { .paper .doc-challan .doc-cut, .paper .doc-challan .doc-cut ~ .doc-half { display: none; } }
+@media screen { .paper .doc, .paper .doc-half, .paper .sheet { min-height: 0 !important; height: auto !important; } .paper .doc-half { padding-bottom: 16px; } }
+/* On screen only: the view hides the company name and address and the Authorised signature. Printing is untouched. */
+@media screen {
+  .paper .doc-head > h1, .paper .doc-head > p, .paper .doc-head > .doc-logo, .paper .doc-centre { display: none; }
+  .paper .doc-sign > .is-auth { display: none; }
+}
+
+/* View only: the plain print sheets (PrintSheet) follow the same rule. */
+@media screen {
+  .paper .sheet-head > h1, .paper .sheet-head > p { display: none; }
+  .paper .sheet-sign > div:last-child { display: none; }
+}
+
+/* View only: with the company block hidden, keep the number at the top left and the date at the top right. */
+@media screen {
+  .paper .doc-topline { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; text-align: left; margin-bottom: 6px; }
+  .paper .doc-topline > :last-child { text-align: right; margin-left: auto; }
+  .paper .doc-head { margin-top: 0; padding-top: 0; }
+}
+
+/* View only: the right-hand block (vehicle, contact, received by) lines up with the date at the right edge. */
+@media screen {
+  .paper .doc-party { display: flex; justify-content: space-between; gap: 12px; }
+  .paper .doc-party > :last-child { text-align: right; margin-left: auto; }
+}
+
+/* Print icon in the top right of every view dialog, beside the close button. */
+.mantine-Modal-content { position: relative; }
+.modal-print { position: absolute; top: 14px; right: 60px; z-index: 1100; width: 34px; height: 34px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 8px; background: transparent; color: var(--ink, #334155); border: 1px solid transparent; cursor: pointer; }
+.modal-print:hover:not(:disabled) { background: rgba(0,0,0,.06); }
+.modal-print:disabled { opacity: .35; cursor: not-allowed; }
+
+/* Dashboard period picker: one dropdown (Today, This Week, Last Week, This Month, Last Month, This Year, Last Year, Total). */
+.period-pick { display: flex; justify-content: flex-end; margin: 0 0 12px; }
+.period-btn { display: inline-flex; align-items: center; gap: 10px; min-width: 150px; justify-content: space-between; padding: 9px 14px; border-radius: 10px; background: #fff; border: 1px solid var(--line, #e2e8f0); color: var(--ink, #16202a); font-weight: 600; cursor: pointer; }
+.mantine-Menu-dropdown { padding: 6px; border-radius: 12px; min-width: 170px; }
+.mantine-Menu-item { padding: 10px 14px; border-radius: 8px; font-weight: 500; }
+.mantine-Menu-item.on { background: var(--accent-soft, #e7f4ee); color: var(--accent, #0f766e); font-weight: 700; }
+.period-btn, .period-btn:hover, .period-btn:focus, .period-btn:active, .period-btn[aria-expanded="true"] { background: #fff !important; color: var(--ink, #16202a) !important; }
+.mantine-Menu-item { background: transparent; color: var(--ink, #16202a); border: 0; }
+.mantine-Menu-item:hover { background: rgba(0,0,0,.05); }
+.mantine-Menu-item { border: 0 !important; box-shadow: none !important; }
+.job-form label[style*="grid-column"] textarea { width: 100%; box-sizing: border-box; }
+
+/* Every text area (descriptions, remarks, notes) can be dragged taller or shorter with the handle in its corner. */
+textarea, .mantine-Textarea-input { resize: vertical; min-height: 64px; line-height: 1.5; }
+table.lines textarea, .sheet-edit textarea { min-height: 40px; }
+table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; min-width: 160px; }
+
+/* Wheel picker (dropdowns, dates, months): a spinning column with a band across the middle row. */
+.wheel-cols { display: flex; gap: 6px; justify-content: center; }
+.wheel-col { position: relative; height: 200px; }
+.wheel-band { position: absolute; left: 0; right: 0; top: 80px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--accent, #0f766e) 12%, transparent); border: 1px solid color-mix(in srgb, var(--accent, #0f766e) 35%, transparent); pointer-events: none; }
+.wheel-scroll { height: 200px; overflow-y: scroll; scroll-snap-type: y mandatory; scrollbar-width: none; outline: none; touch-action: pan-y; cursor: grab; user-select: none; -webkit-mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent); }
+.wheel-scroll::-webkit-scrollbar { display: none; }
+.wheel-item { height: 40px; line-height: 40px; text-align: center; scroll-snap-align: center; font-size: 16px; color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 6px; }
+.wheel-item.on { color: var(--ink, #16202a); font-weight: 700; }
+.wheel-item.off { opacity: .35; }
+.wheel-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+.wheel-search { width: 100%; margin-bottom: 8px; box-sizing: border-box; }
+.wheel-ph { color: #94a3b8; }
+.wheel-valid { position: absolute; left: 0; bottom: 0; width: 100%; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
+.wheel-open { background: transparent !important; border: 0 !important; color: #64748b !important; padding: 4px !important; height: auto !important; box-shadow: none !important; cursor: pointer; display: inline-flex; }
+.mantine-InputBase-input[type="button"], button.mantine-InputBase-input { text-align: left; display: flex; align-items: center; background: #fff; color: var(--ink, #16202a); }

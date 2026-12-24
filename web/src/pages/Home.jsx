@@ -1,3 +1,4 @@
+import { Menu } from '@mantine/core';
 import dayjs from 'dayjs';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -23,7 +24,7 @@ const AMOUNT_PIE = ['total_bill', 'total_payment', 'total_expense', 'production_
 const KG_PIE = ['yarn_stock', 'fabrics_stock', 'total_production', 'wastage_qty'];
 const LABEL = { total_bill: 'hmTotalBill', total_payment: 'hmTotalPayment', total_expense: 'hmTotalExpense', production_amount: 'hmProdAmount', wastage_amount: 'hmWastageAmount',
   yarn_stock: 'hmYarnStock', fabrics_stock: 'hmFabricsStock', total_production: 'hmTotalProduction', wastage_qty: 'hmWastageQty' };
-const PERIODS = [['day', 'hmDaily'], ['month', 'hmMonthly'], ['year', 'hmYearly'], ['total', 'hmTotal']];
+const PERIODS = [['today', 'hmToday'], ['week', 'hmThisWeek'], ['last_week', 'hmLastWeek'], ['month', 'hmThisMonth'], ['last_month', 'hmLastMonth'], ['year', 'hmThisYear'], ['last_year', 'hmLastYear'], ['total', 'hmTotal']];
 const PIES = [['year', 'hmYearly'], ['month', 'hmMonthly'], ['total', 'hmTotal']];
 
 export default function Home({ user }) {
@@ -44,8 +45,13 @@ export default function Home({ user }) {
         <h3>{t('hmHello')}, {user.full_name}</h3>
         <p className="muted">{d.from ? `${d.from}${d.to !== d.from ? ` → ${d.to.slice(0, 7) === d.from.slice(0, 7) && period === 'month' ? d.from.slice(0, 7) : d.to}` : ''}` : t('hmAllTime')}</p>
       </div>
-      <div className="seg" role="tablist">
-        {PERIODS.map(([k, l]) => <button key={k} type="button" role="tab" aria-selected={period === k} onClick={() => setPeriod(k)}>{t(l)}</button>)}
+      <div className="period-pick">
+        <Menu position="bottom-end" withinPortal shadow="md">
+          <Menu.Target><button type="button" className="period-btn" aria-label="Period">{t(PERIODS.find(([k]) => k === period)[1])}<Icon name="chevron" size={14} /></button></Menu.Target>
+          <Menu.Dropdown>
+            {PERIODS.map(([k, l]) => <Menu.Item key={k} className={period === k ? 'on' : ''} onClick={() => setPeriod(k)}>{t(l)}</Menu.Item>)}
+          </Menu.Dropdown>
+        </Menu>
       </div>
       {cards.length === 0 ? <p className="muted">{t('hmNone')}</p> : (
         <div className="kpis">

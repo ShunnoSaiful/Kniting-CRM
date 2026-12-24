@@ -10,7 +10,7 @@ const isDate = (v) => /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) && !Number.isN
 const SECTIONS = {
   profile: { fields: ['serial_no', 'machine_type', 'fabric_type', 'qty', 'lycra', 'dia', 'gauge', 'feeder', 'capacity', 'brand', 'name', 'position', 'contact'], describe: (d) => [d.name, d.machine_type, d.brand].filter(Boolean).join(' - ') || d.serial_no },
   quotation: { fields: ['serial_no', 'category', 'description', 'gauge', 'yarn_category', 'yarn_sub_category', 'remarks', 'price'], describe: (d) => [d.category, d.description].filter(Boolean).join(' - ') },
-  notice: { fields: ['description'], describe: (d) => d.description },
+  notice: { fields: ['name', 'description'], describe: (d) => d.name || d.description },
 };
 const PI_FIELDS = ['description', 'quantity', 'price', 'amount', 'remarks', 'validity', 'payment_terms', 'interest', 'advising_bank', 'bank_address', 'swift_code', 'delivery', 'shipment', 'bin_no', 'hs_code'];
 const PI_KEEP = ['validity', 'payment_terms', 'interest', 'advising_bank', 'bank_address', 'swift_code', 'delivery', 'shipment', 'bin_no', 'hs_code'];
@@ -27,6 +27,7 @@ function pickData(section, input) {
     else if (MF.some((k) => data[k])) data.machines = [Object.fromEntries(MF.map((k) => [k, data[k]]))];
     delete data.people;
   }
+  if (section === 'notice' && !data.name) throw httpError(400, 'name is required');
   if (section === 'notice' && !data.description) throw httpError(400, 'description is required');
   if (section === 'quotation' && !data.description) throw httpError(400, 'description is required');
   if (section === 'profile' && !(data.name || data.machine_type)) throw httpError(400, 'name or machine type is required');

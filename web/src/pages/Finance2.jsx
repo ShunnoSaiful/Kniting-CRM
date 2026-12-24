@@ -122,7 +122,7 @@ function TxnDialog({ row, accounts, onClose, onSaved }) {
         <Field as="select" label={t('bkType')} value={f.kind} onChange={set('kind')}><option value="deposit">{t('bkDeposit')}</option><option value="withdraw">{t('bkWithdraw')}</option></Field>
         <Field label={t('amount')} type="number" min="0.01" step="0.01" value={f.amount} onChange={set('amount')} required />
         <Field label={t('date')} type="date" value={f.txn_date} onChange={set('txn_date')} required />
-        <Field label={t('note')} value={f.note} onChange={set('note')} />
+        <Field as="textarea" rows={2} label={t('note')} value={f.note} onChange={set('note')} />
         {err && <p className="error" role="alert">{err}</p>}
         <div className="form-actions"><button type="button" className="secondary" onClick={onClose}>{t('cancel')}</button><button type="submit">{t('save')}</button></div>
       </form>
@@ -179,7 +179,7 @@ function CreditForm({ onSaved }) {
         <Field as="select" label={t('crMethod')} value={f.method} onChange={set('method')}>{['cash', 'account', 'cheque', 'lc'].map((m) => <option key={m} value={m}>{t(`pm_${m}`)}</option>)}</Field>
         <Field label={t('amount')} type="number" min="0.01" step="0.01" value={f.amount} onChange={set('amount')} required />
         <Field label={`${t('crNo')} (${t('crAuto')})`} value={f.money_received_no} onChange={set('money_received_no')} />
-        <Field label={t('note')} value={f.note} onChange={set('note')} />
+        <Field as="textarea" rows={2} label={t('note')} value={f.note} onChange={set('note')} />
       </div>
       {err && <p className="error" role="alert">{err}</p>}
       <div className="form-actions"><button type="submit">{t('save')}</button></div>

@@ -1,7 +1,7 @@
 // On phones, plain tables (not the DataTable, which does its own cards) become one card per row.
 // A table is eligible when it has one header row and every body row has one cell per header.
 function prepare(table) {
-  if (table.closest('.dt') || table.classList.contains('lines') || table.classList.contains('no-cards') || table.closest('.modal, .print-only, .doc')) return;
+  if (table.closest('.dt') || table.classList.contains('lines') || table.classList.contains('no-cards') || table.closest('.modal, .print-only, .doc, .mantine-Popover-dropdown')) return;
   const heads = [...table.querySelectorAll('thead tr:last-child th')];
   const rows = [...table.querySelectorAll('tbody tr')];
   const ok = heads.length > 1 && table.querySelectorAll('thead tr').length === 1 && rows.length > 0 && rows.every((r) => r.children.length === heads.length && ![...r.children].some((c) => c.colSpan > 1));

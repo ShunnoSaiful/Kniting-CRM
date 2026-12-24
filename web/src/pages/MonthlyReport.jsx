@@ -1,3 +1,4 @@
+import FitWidth from '../components/FitWidth.jsx';
 import { PrintGate } from '../lib/perm.jsx';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -39,7 +40,7 @@ function MonthlySheet({ co, d }) {
   const name = (r) => (lang === 'bn' && r.name_bn) || r.name_en;
   const S = d.summary;
   return (
-    <article className="doc doc-monthly">
+    <FitWidth><article className="doc doc-monthly">
       <Head co={co}><h2>{t('mrTitle')} ({String(1).padStart(2, '0')}-{last}) {d.month}</h2></Head>
       <div className="mr-cols">
         <div>
@@ -90,6 +91,6 @@ function MonthlySheet({ co, d }) {
         <tr><td>{t('mrProfit')}</td><td className="num"><strong>{money(S.profit_loss)}</strong></td><td>{t('mrCollection')}</td><td className="num">{money(S.total_collection)}</td></tr>
         <tr><td>{t('mrLoan')}</td><td className="num">{money(S.loan_from_md)}</td><td>{t('mrPrevAccount')}</td><td className="num">{money(S.previous_account)}</td></tr>
       </tbody></table>
-    </article>
+    </article></FitWidth>
   );
 }

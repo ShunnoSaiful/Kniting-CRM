@@ -13,7 +13,7 @@ import DataTable from '../components/DataTable.jsx';
 import Field from '../components/Field.jsx';
 import { WastageSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
-import { Inp } from '../components/Inputs.jsx';
+import { Inp, Txt } from '../components/Inputs.jsx';
 import { canDo, PrintGate } from '../lib/perm.jsx';
 
 const API = '/api/wastage-delivery';
@@ -61,7 +61,7 @@ export default function WastagePage({ user }) {
         rowActions={(r) => (
           <>
             <button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('view')}</button>
-            <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id })}>{t('print')}</button></PrintGate>
+            <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.id, print: true })}>{t('print')}</button></PrintGate>
             <ApproveItems user={user} apiBase="/api/wastage-delivery" row={r} onDone={load} />
             {canDo(user, 'wastage_delivery', 'can_edit') && <button className="link" onClick={() => setDialog({ type: 'form', id: r.id })}>{t('edit')}</button>}
             {user.is_admin && <button className="link danger" onClick={() => setDialog({ type: 'delete', row: r })}>{t('delete')}</button>}
@@ -69,7 +69,7 @@ export default function WastagePage({ user }) {
         )}
       />
       {dialog?.type === 'form' && <Form id={dialog.id} showMoney={showMoney} onClose={() => setDialog(null)} onSaved={done} />}
-      {dialog?.type === 'view' && <View id={dialog.id} user={user} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'view' && <View id={dialog.id} autoPrint={dialog.print} user={user} onClose={() => setDialog(null)} />}
       {dialog?.type === 'delete' && <Remove row={dialog.row} onClose={() => setDialog(null)} onDone={done} />}
     </section>
   );
@@ -116,7 +116,7 @@ function Form({ id, showMoney, onClose, onSaved }) {
           <Field label={t('wdName')} value={f.name} onChange={set('name')} required />
           <Field label={t('receivedByName')} value={f.received_by} onChange={set('received_by')} />
           <Field label={t('receiverContact')} value={f.receiver_contact} onChange={set('receiver_contact')} />
-          <div className="span-all" style={{ gridColumn: 'span 3' }}><Field label={t('remarks')} value={f.remarks} onChange={set('remarks')} /></div>
+          <div className="span-all" style={{ gridColumn: 'span 3' }}><Field as="textarea" rows={2} label={t('remarks')} value={f.remarks} onChange={set('remarks')} /></div>
         </div>
         <div className="lines-box tall">
           <table className="lines">
@@ -124,7 +124,7 @@ function Form({ id, showMoney, onClose, onSaved }) {
             <tbody>
               {lines.map((l, i) => (
                 <tr key={i}>
-                  <td><Inp value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} aria-label={`description ${i + 1}`} /></td>
+                  <td><Txt rows={2} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} aria-label={`description ${i + 1}`} /></td>
                   <td><Inp value={l.bag_roll} onChange={(e) => setLine(i, { bag_roll: e.target.value })} aria-label={`bag/roll ${i + 1}`} /></td>
                   <td><Inp type="number" min="0" step="0.001" className="num" value={l.qty} onChange={(e) => setLine(i, { qty: e.target.value })} aria-label={`qty ${i + 1}`} /></td>
                   {showMoney && <td><Inp type="number" min="0" step="0.01" className="num" value={l.rate} onChange={(e) => setLine(i, { rate: e.target.value })} aria-label={`rate ${i + 1}`} /></td>}
@@ -153,7 +153,7 @@ function Form({ id, showMoney, onClose, onSaved }) {
   );
 }
 
-function View({ id, user, onClose }) {
+function View({ id, user, onClose, autoPrint }) {
   const { t, money } = useI18n();
   const co = useCompany();
   const [data, setData] = useState(null);
@@ -161,6 +161,8 @@ function View({ id, user, onClose }) {
   const [printing, setPrinting] = useState(false);
   const reload = () => api('GET', `${API}/${id}`).then(setData);
   useEffect(() => { reload(); }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [autoDone, setAutoDone] = useState(false);
+  useEffect(() => { if (autoPrint && data && data.challan.approved_at && !autoDone) { setAutoDone(true); print(); } }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return null;
   const c = data.challan;
   const approved = !!c.approved_at;
@@ -168,26 +170,18 @@ function View({ id, user, onClose }) {
   async function approve(mode) { setError(''); try { await api('POST', `${API}/${id}/approve`, { mode }); await reload(); } catch (e) { setError(errMsg(e, t)); } }
   async function print() {
     setError('');
-    try { await api('GET', `${API}/${id}/print`); setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => setPrinting(false), { once: true }); printNow(); }, 150); }
+    try { await api('GET', `${API}/${id}/print`); setPrinting(true); setTimeout(() => { window.addEventListener('afterprint', () => { setPrinting(false); if (autoPrint) onClose(); }, { once: true }); printNow(); }, 150); }
     catch (e) { setError(errMsg(e, t)); }
   }
+  if (autoPrint && approved) return printing && co ? createPortal(<div className="printable print-only"><WastageSheet co={co} c={c} approval={{ userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode }} /></div>, document.body) : null;
   return (
-    <Modal title={`${t('nav.wastage_delivery')} — ${c.challan_no}`} onClose={onClose} wide>
+    <Modal title={`${t('nav.wastage_delivery')} — ${c.challan_no}`} onClose={onClose} xwide onPrint={print} printDisabled={!approved} printTitle={approved ? '' : t('awaitingApproval')}>
       <div className="toolbar">
-        <PrintGate><button onClick={print}>{t('print')}</button></PrintGate>
         {!approved && user.is_authorizer && <><button onClick={() => approve('online')}>{t('approveOnline')}</button><button className="secondary" onClick={() => approve('offline')}>{t('approveOffline')}</button></>}
         <span className={`badge ${approved ? 'ok' : 'wait'}`}>{approved ? `${t('approvedBy')} ${c.approved_by_name}` : t('awaitingApproval')}</span>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      <dl className="view-list">
-        <dt>{t('date')}</dt><dd>{c.doc_date}</dd><dt>{t('wdName')}</dt><dd>{c.name}</dd>
-        <dt>{t('receivedByName')}</dt><dd>{c.received_by}</dd><dt>{t('receiverContact')}</dt><dd>{c.receiver_contact}</dd>
-        {c.bill && <><dt>{t('wdBill')}</dt><dd>{c.bill.bill_no}{c.bill.total !== undefined ? ` — ${money(c.bill.total)}` : ''}</dd></>}
-      </dl>
-      <table>
-        <thead><tr><th>{t('wdDescription')}</th><th>{t('wdBagRoll')}</th><th className="num">{t('qtyKg')}</th>{showRate && <th className="num">{t('wdRate')}</th>}</tr></thead>
-        <tbody>{c.lines.map((l, i) => <tr key={i}><td>{l.description}</td><td>{l.bag_roll}</td><td className="num">{kg(l.qty)}</td>{showRate && <td className="num">{money(l.rate)}</td>}</tr>)}</tbody>
-      </table>
+      {co && <div className="paper"><WastageSheet co={co} c={c} approval={approved ? { userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode } : null} /></div>}
       {printing && co && createPortal(<div className="printable print-only"><WastageSheet co={co} c={c} approval={{ userId: c.approved_by, name: c.approved_by_name, mode: c.signature_mode }} /></div>, document.body)}
     </Modal>
   );

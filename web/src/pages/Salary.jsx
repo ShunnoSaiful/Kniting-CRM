@@ -1,3 +1,5 @@
+import { PrintGate } from '../lib/perm.jsx';
+import FitWidth from '../components/FitWidth.jsx';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, ApiError } from '../api.js';
@@ -49,6 +51,7 @@ export default function Salary({ user }) {
     const row = await api('PATCH', `/api/salary/rows/${id}`, { [field]: value });
     await load(); return row;
   });
+  const [slip, setSlip] = useState(null);
   function print(what) { setPrinting(what); setTimeout(() => { window.addEventListener('afterprint', () => setPrinting(null), { once: true }); printNow(); }, 150); }
 
   const final = data?.status === 'final';
@@ -72,7 +75,7 @@ export default function Salary({ user }) {
         <p>{t('shNone')} {canEdit && <button onClick={create}>{t('shCreate')} {month}</button>}</p>
       )}
       {data?.exists && (
-        <div className="wide-scroll">
+        <FitWidth><div className="wide-scroll">
           <table className="sheet-edit">
             <thead><tr>
               <th>{t('shSl')}</th><th>{t('stName')}</th><th>{t('slDesignation')}</th><th>{t('empJoining')}</th><th>{t('shGross')}</th><th>{t('shDom')}</th><th>{t('shWork')}</th><th>{t('slAbsent')}</th><th>{t('shPresent')}</th>
@@ -102,7 +105,7 @@ export default function Salary({ user }) {
                 <td className="num">{whole(T.ot_allowance)}</td><td className="num">{whole(T.double_mc)}</td><td className="num">{whole(T.night_bill)}</td><td className="num">{whole(T.attendance_bonus)}</td><td className="num">{whole(T.mobile_bill)}</td><td className="num">{whole(T.deduction)}</td><td className="num">{whole(T.total_amount)}</td><td /></tr></tfoot>
             )}
           </table>
-        </div>
+        </div></FitWidth>
       )}
       {ask && (
         <Modal title={t('warning')} onClose={() => setAsk(null)}>
@@ -111,6 +114,11 @@ export default function Salary({ user }) {
         </Modal>
       )}
       {adding && <AddDialog month={month} onClose={() => setAdding(false)} onDone={() => { setAdding(false); load(); }} />}
+      {slip && co && (
+        <Modal title={`${t('slSlip')} — ${slip.name_en}`} onClose={() => setSlip(null)} xwide onPrint={() => print(slip)}>
+          <div className="paper"><PaySlip co={co} r={slip} month={month} /></div>
+        </Modal>
+      )}
       {printing && co && data && createPortal(<div className="printable print-only">{printing === 'sheet' ? <SalarySheet co={co} d={data} /> : <PaySlip co={co} r={printing} month={month} />}</div>, document.body)}
     </section>
   );

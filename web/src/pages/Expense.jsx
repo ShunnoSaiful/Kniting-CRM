@@ -7,7 +7,7 @@ import Modal from '../components/Modal.jsx';
 import Field from '../components/Field.jsx';
 import { VoucherSheet, useCompany } from '../components/Documents.jsx';
 import { printNow } from '../components/PrintSheet.jsx';
-import { Inp, Sel } from '../components/Inputs.jsx';
+import { Inp, Sel, Txt } from '../components/Inputs.jsx';
 import { useGet } from '../hooks.js';
 import { ExpenseSchema, check } from '../schemas.js';
 import { canDo, PrintGate } from '../lib/perm.jsx';
@@ -88,7 +88,7 @@ function CashBook({ user }) {
           {data && !shown.length && <tr><td colSpan={7} className="muted">{t('noRows')}</td></tr>}
         </tbody>
       </table>
-      {dialog?.type === 'view' && <ViewEntry row={dialog.row} catName={catName} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'view' && <ViewEntry row={dialog.row} catName={catName} onClose={() => setDialog(null)} onPrint={() => { const r = dialog.row; setDialog(null); printVoucher(r); }} />}
       {dialog?.type === 'entry' && <EntryForm kind={dialog.kind} row={dialog.row} onClose={() => setDialog(null)} onSaved={done} />}
       {dialog?.type === 'cats' && <Categories onClose={() => setDialog(null)} />}
       {voucher && createPortal(<div className="printable print-only"><VoucherSheet co={co} d={voucher} /></div>, document.body)}
@@ -123,7 +123,7 @@ function EntryForm({ kind, row, onClose, onSaved }) {
             </label>
           )}
           <Field label={t('exAmount')} type="number" min="0.01" step="0.01" value={f.amount} onChange={set('amount')} required />
-          <label style={{ gridColumn: kind === 'expense' ? 'span 2' : 'span 3' }}>{t('exDesc')}<Inp value={f.description} onChange={set('description')} /></label>
+          <label style={{ gridColumn: kind === 'expense' ? 'span 2' : 'span 3' }}>{t('exDesc')}<Txt rows={2} value={f.description} onChange={set('description')} /></label>
           {kind === 'expense' && <label style={{ gridColumn: 'span 2' }}>{t('exRecvBy')}<Inp value={f.received_by} onChange={set('received_by')} /></label>}
         </div>
         {error && <p className="error" role="alert">{error}</p>}
@@ -230,12 +230,13 @@ function DebitForm({ month, onClose, onSaved }) {
   );
 }
 
-function ViewEntry({ row, catName, onClose }) {
-  const { t, money } = useI18n();
-  const items = [[t('date'), row.entry_date], [t('exCategory'), catName(row)], [t('exDesc'), row.description], [t('exRecvBy'), row.received_by], [t('exVoucher'), row.voucher_no], [t('exAmount'), money(row.amount)]].filter(([, v]) => v);
+function ViewEntry({ row, catName, onClose, onPrint }) {
+  const { t } = useI18n();
+  const co = useCompany();
+  const d = { voucherNo: row.voucher_no, date: row.entry_date, account: catName(row), receivedFrom: row.received_by || '', lines: [{ key: row.id, particulars: row.description || '', amount: row.amount }] };
   return (
-    <Modal title={row.kind === 'expense' ? t('exAddExpense') : t('exAddCash')} onClose={onClose} wide>
-      <dl className="view-list">{items.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+    <Modal title={row.kind === 'expense' ? t('exAddExpense') : t('exAddCash')} onClose={onClose} xwide onPrint={row.voucher_no ? onPrint : undefined}>
+      <div className="paper">{co && <VoucherSheet co={co} d={d} />}</div>
     </Modal>
   );
 }

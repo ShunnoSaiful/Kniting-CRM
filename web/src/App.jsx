@@ -28,12 +28,13 @@ import Icon from './components/Icon.jsx';
 import { RecordPage, DocFiles, LcPage } from './pages/Doc.jsx';
 import { BankPage, CreditPage } from './pages/Finance2.jsx';
 import PrintSample from './pages/PrintSample.jsx';
+import Trash from './pages/Trash.jsx';
 import ResetPassword from './pages/ResetPassword.jsx';
 import { UserContext } from './lib/perm.jsx';
 
 // Sidebar order follows the Part 1 requirements. A page is listed only when the user may view it.
 const MENU = ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'bill', 'stat',
-  'sub_contract', 'production', 'store', 'expense', 'employee', 'salary', 'monthly_report', 'party', 'users', 'settings', 'print_sample', 'signature', 'doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice', 'bank', 'credit_voucher'];
+  'sub_contract', 'production', 'store', 'expense', 'employee', 'salary', 'monthly_report', 'party', 'users', 'settings', 'print_sample', 'trash', 'signature', 'doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice', 'bank', 'credit_voucher'];
 // The menu keeps the client's order inside each group; the headings only help the eye.
 const GROUPS = [
   ['inventory', ['yarn_received', 'yarn_delivery', 'yarn_return', 'fabrics_delivery', 'fabrics_received', 'wastage_delivery', 'stat', 'production', 'store']],
@@ -41,9 +42,9 @@ const GROUPS = [
   ['hrm', ['employee', 'salary']],
   ['reports', ['monthly_report']],
   ['doc', ['doc_profile', 'doc_quotation', 'doc_files', 'doc_lc', 'doc_notice']],
-  ['system', ['party', 'users', 'settings', 'signature', 'print_sample']],
+  ['system', ['party', 'users', 'settings', 'signature', 'print_sample', 'trash']],
 ];
-const BUILT = { employee: Employee, bank: BankPage, credit_voucher: CreditPage, doc_profile: (props) => <RecordPage section="profile" {...props} />, doc_quotation: (props) => <RecordPage section="quotation" {...props} />, doc_notice: (props) => <RecordPage section="notice" {...props} />, doc_files: DocFiles, doc_lc: LcPage, monthly_report: MonthlyReport, sub_contract: SubContract, stat: Stat, salary: Salary, expense: Expense, store: Store, production: Production, fabrics_delivery: (props) => <FabricsPage kind="fabrics_delivery" {...props} />, fabrics_received: (props) => <FabricsPage kind="fabrics_received" {...props} />, wastage_delivery: WastagePage, bill: BillPage, yarn_delivery: (props) => <ChallanPage kind="yarn_delivery" {...props} />, yarn_return: (props) => <ChallanPage kind="yarn_return" {...props} />, yarn_received: YarnReceived, signature: Signature, party: Parties, users: Users, settings: Settings, print_sample: PrintSample };
+const BUILT = { trash: Trash, employee: Employee, bank: BankPage, credit_voucher: CreditPage, doc_profile: (props) => <RecordPage section="profile" {...props} />, doc_quotation: (props) => <RecordPage section="quotation" {...props} />, doc_notice: (props) => <RecordPage section="notice" {...props} />, doc_files: DocFiles, doc_lc: LcPage, monthly_report: MonthlyReport, sub_contract: SubContract, stat: Stat, salary: Salary, expense: Expense, store: Store, production: Production, fabrics_delivery: (props) => <FabricsPage kind="fabrics_delivery" {...props} />, fabrics_received: (props) => <FabricsPage kind="fabrics_received" {...props} />, wastage_delivery: WastagePage, bill: BillPage, yarn_delivery: (props) => <ChallanPage kind="yarn_delivery" {...props} />, yarn_return: (props) => <ChallanPage kind="yarn_return" {...props} />, yarn_received: YarnReceived, signature: Signature, party: Parties, users: Users, settings: Settings, print_sample: PrintSample };
 
 const GROUP_ICON = { inventory: 'store', finance: 'bill', hrm: 'salary', reports: 'monthly_report', doc: 'doc_files', system: 'settings' };
 
@@ -116,7 +117,7 @@ export default function App() {
   }
 
   const may = (m) => user.is_admin || user.permissions[m]?.can_view;
-  const visible = MENU.filter((m) => (m === 'signature' ? user.is_authorizer : m === 'users' || m === 'settings' || m === 'print_sample' ? user.is_admin : m === 'credit_voucher' ? (user.is_admin || (user.permissions.bill?.can_view && user.permissions.bill?.can_see_money)) : m.startsWith('doc_') ? may('doc') : may(m)));
+  const visible = MENU.filter((m) => (m === 'signature' ? user.is_authorizer : m === 'users' || m === 'settings' || m === 'print_sample' || m === 'trash' ? user.is_admin : m === 'credit_voucher' ? (user.is_admin || (user.permissions.bill?.can_view && user.permissions.bill?.can_see_money)) : m.startsWith('doc_') ? may('doc') : may(m)));
 
   const current = '/' + pathname.split('/')[1];
   const toggleGroup = (g, hasActive) => setOpenGroups((o) => ({ ...o, [g]: !(o[g] ?? hasActive) }));

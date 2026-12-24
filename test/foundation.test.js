@@ -1242,8 +1242,8 @@ test('doc module: records, uploads, PI numbering with carried-over terms, permis
   assert.equal((await api('GET', '/api/doc/records/notice', { token: n })).status, 403);
 
   // notice
-  assert.equal((await api('POST', '/api/doc/records/notice', { token: c, body: { description: 'Eid holiday', doc_date: '2026-12-01' } })).status, 201);
-  assert.equal((await api('POST', '/api/doc/records/notice', { token: c, body: { description: '' , doc_date: '2026-12-01' } })).status, 400);
+  assert.equal((await api('POST', '/api/doc/records/notice', { token: c, body: { name: 'Eid', description: 'Eid holiday', doc_date: '2026-12-01' } })).status, 201);
+  assert.equal((await api('POST', '/api/doc/records/notice', { token: c, body: { name: 'Eid', description: '' , doc_date: '2026-12-01' } })).status, 400);
   const list = await api('GET', '/api/doc/records/notice', { token: c });
   assert.equal(list.body.length, 1);
   assert.equal(list.body[0].created_by_name, 'Clerk');

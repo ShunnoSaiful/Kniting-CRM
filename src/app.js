@@ -90,6 +90,11 @@ function createApp() {
   }));
 
   // Settings: Admin only, except the company header which any signed-in user can read (for printing).
+  // Trash: Admin only. List, restore, delete for good.
+  const trash = require('./trash');
+  app.get('/api/trash', authenticate, requireAdmin, wrap(async (req, res) => res.json({ types: Object.entries(trash.TABLES).map(([k, v]) => ({ key: k, title: v.title })), rows: await trash.list(req.query) })));
+  app.post('/api/trash/:type/:id/restore', authenticate, requireAdmin, wrap(async (req, res) => { await trash.restore(req.user, req.params.type, Number(req.params.id)); res.json({ ok: true }); }));
+  app.delete('/api/trash/:type/:id', authenticate, requireAdmin, wrap(async (req, res) => { await trash.purge(req.user, req.params.type, Number(req.params.id)); res.json({ ok: true }); }));
   app.get('/api/settings', authenticate, requireAdmin, wrap(async (req, res) => res.json(await settings.getPublic())));
   app.put('/api/settings', authenticate, requireAdmin, express.json({ limit: '1mb' }), wrap(async (req, res) => res.json(await settings.update(req.user, req.body))));
   // Installable app: the manifest and icon are public (like the login page) and follow the company logo.

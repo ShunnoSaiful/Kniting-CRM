@@ -83,7 +83,7 @@ export default function BillTable({ side, user }) {
                     <td>{r.money_received_no}</td><td>{r.type === 'payment' ? t(METHOD[r.method]) : ''}</td><td className="num">{r.type === 'payment' ? money(r.received) : ''}</td><td className="num">{r.type === 'payment' && r.tds ? money(r.tds) : ''}</td><td className="num">{r.type === 'payment' ? money(r.total_received) : ''}</td>
                     <td className="num"><strong>{money(r.balance)}</strong></td>
                     <td className="actions">
-                      {r.type === 'bill' && <><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('view')}</button><PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('print')}</button></PrintGate></>}
+                      {r.type === 'bill' && <><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('view')}</button><PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id, print: true })}>{t('print')}</button></PrintGate></>}
                       {r.type === 'bill' && user.is_admin && <button className="link danger" onClick={() => removeBill(r)}>{t('delete')}</button>}
                       {r.type === 'payment' && user.is_admin && <button className="link danger" onClick={() => removePayment(r)}>{t('delete')}</button>}
                     </td>
@@ -96,7 +96,7 @@ export default function BillTable({ side, user }) {
         </table>
       </div>
       {dialog?.type === 'pay' && <PaymentForm side={side} parties={parties} defaultParty={partyId} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); load(); }} />}
-      {dialog?.type === 'view' && <BillView id={dialog.id} onClose={() => setDialog(null)} />}
+      {dialog?.type === 'view' && <BillView id={dialog.id} autoPrint={dialog.print} onClose={() => setDialog(null)} />}
     </section>
   );
 }
