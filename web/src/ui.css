@@ -901,3 +901,29 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
   .pw-wrap input { padding-right: 42px; }
   .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; padding: 0; display: grid; place-items: center; background: transparent !important; color: var(--muted) !important; border: 0 !important; box-shadow: none !important; }
 }
+
+/* Scrolling works everywhere, scroll bars are hidden */
+* { scrollbar-width: none !important; -ms-overflow-style: none !important; }
+*::-webkit-scrollbar { display: none !important; width: 0 !important; height: 0 !important; }
+
+/* Motion: responds to actions, short and smooth */
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes sheetUp { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+@media screen and (prefers-reduced-motion: no-preference) {
+  main, .page, .content { animation: rise .28s ease-out; }
+  .login .card { animation: pop .3s ease-out; }
+  .login-avatar { animation: pop .45s .1s ease-out both; }
+  .mantine-Modal-content { animation: pop .2s ease-out; }
+  .mantine-Modal-overlay { animation: fade .2s ease-out; }
+  .wheel-sheet, .wheel-modal .mantine-Modal-content { animation: sheetUp .25s cubic-bezier(.2,.8,.2,1); }
+  button, .link, a, .mantine-InputBase-input, tbody tr { transition: background-color .15s, color .15s, box-shadow .15s, transform .12s, border-color .15s; }
+  button:not(:disabled):active { transform: scale(.97); }
+  button:not(:disabled):not(.link):not(.pw-eye):hover { box-shadow: 0 4px 12px rgba(22,32,42,.16); transform: translateY(-1px); }
+  .stat, .tile, .kpi, .card:not(.login .card) { transition: transform .18s, box-shadow .18s; }
+  .stat:hover, .tile:hover, .kpi:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(22,32,42,.12); }
+  tbody tr:hover { background: var(--accent-soft); }
+  .wheel-item { transition: opacity .12s, transform .12s; }
+}
+@media print { * { animation: none !important; transition: none !important; } }
