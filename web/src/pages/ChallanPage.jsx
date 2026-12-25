@@ -220,7 +220,7 @@ function View({ kind, api_, id, user, onClose, autoPrint }) {
 
   const sheet = {
     challanNo: c.challan_no, gatePassNo: c.gate_pass_no, date: ddmmyy(c.doc_date), party: c.party_name_en, address: c.party_address || '',
-    contact: c.party_phone || '', vehicle: c.vehicle_no || '',
+    contact: c.receiver_contact || c.party_phone || '', receivedBy: c.received_by || '', vehicle: c.vehicle_no || '',
     lines: c.lines.map((l) => ({
       job: l.job_code, description: [l.yarn.map((y) => [y.count, y.brand, y.lot].filter(Boolean).join(' ')).join('+')], buyer: l.buyer, order: l.order_no,
       color: (l.attributes.color || []).join(', '), ft: l.fabric_type, mDia: (l.attributes.m_dia || []).join(', '), fDia: (l.attributes.f_dia || []).join(', '),

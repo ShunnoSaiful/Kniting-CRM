@@ -67,67 +67,80 @@ export function ChallanSheet({ co, d, kind = 'fabrics_delivery', approval = null
   const headline = CHALLAN_HEADLINE[kind];
   const { lang } = useI18n();
   const L = (en, bn) => (lang === 'bn' ? bn : en);
+  const bn = lang === 'bn';
+  const name = (bn && co.company_name_bn) || co.company_name || 'Company Name';
+  const address = (bn && co.company_address_bn) || co.company_address;
   const totalRoll = d.lines.reduce((s, l) => s + (Number(l.rollCount) || 0), 0);
   const rollText = totalRoll ? `${totalRoll} ${L('Roll', 'রোল')}` : ''; // yarn challans have bags, not rolls
   const totalQty = d.lines.reduce((s, l) => s + Number(l.qty), 0);
-  const rows = pad(d.lines, 3);
-  const common = (title, no, noLabel, truck) => (
+  const signs = [L('Received By', 'গ্রহণকারী'), L('Store Manager (Knitting & Dyeing)', 'স্টোর ম্যানেজার (নিটিং ও ডাইং)'), L('Security In-charge', 'নিরাপত্তা ইনচার্জ'), { label: L('Authorized By', 'অনুমোদনকারী'), approval }];
+  // One printed form: logo and company on the left, a blue ribbon with the title on the right, dotted fill-in lines, a blue table.
+  const top = (title, noLabel, no, fields) => (
     <>
-      <Head co={co} centreAddress={false}>
-        <div className="doc-topline">
-          <div><b>{noLabel}</b><br /><b>{no}</b></div>
-          <div className="doc-centre">
-            {co.company_tagline && <>{co.company_tagline}<br /></>}{(lang === 'bn' && co.company_address_bn) || co.company_address}
-            {(co.company_phone || co.company_email) && <><br />{[co.company_phone, co.company_email].filter(Boolean).join(' · ')}</>}
-            {co.company_bank_name && <><br />{[co.company_bank_name, co.company_bank_branch, co.company_bank_account && `A/C ${co.company_bank_account}`].filter(Boolean).join(', ')}</>}
+      <header className="ch-head">
+        <div className="ch-brand">
+          {co.company_logo && <img className="ch-logo" src={co.company_logo} alt="" />}
+          <div className="ch-name">
+            <h1>{name}</h1>
+            {co.company_tagline && <div className="ch-tag">{co.company_tagline}</div>}
+            <div className="ch-contact">{[co.company_phone, co.company_email].filter(Boolean).join('   ')}</div>
+            <div className="ch-contact">{address}</div>
           </div>
-          <div><b>{L('Date', 'তারিখ')}: {d.date}</b></div>
         </div>
-        <Box>{title}</Box>
-      </Head>
-      <div className="doc-party">
-        <div><b>{title === 'GATE PASS' ? L('Customer', 'গ্রাহক') : L('Party', 'পার্টি')}: {d.party}</b><br /><b>{L('Address', 'ঠিকানা')}: {d.address}</b></div>
-        <div><b>{truck}: {d.vehicle}</b><br /><b>{L('Contact No', 'যোগাযোগ')}: {d.contact}</b></div>
+        <div className="ch-ribbon"><span>{title}</span></div>
+      </header>
+      <div className="ch-no-date">
+        <div className="ch-no"><span>{noLabel}</span><b>{no}</b></div>
+        <div className="ch-date">{L('Date', 'তারিখ')} : <i>{d.date}</i></div>
+      </div>
+      <div className="ch-fields">
+        {fields.map(([label, value], i) => <div className="ch-f" key={i}><span>{label}</span><i>{value}</i></div>)}
       </div>
     </>
   );
   return (
     <article className="doc doc-challan">
       <section className="doc-half">
-        {common(L('DELIVERY CHALLAN', 'ডেলিভারি চালান'), d.challanNo, L('Challan No:', 'চালান নং:'), L('Vehicle No', 'গাড়ি নং'))}
-        <table>
+        {top(L('DELIVERY CHALLAN', 'ডেলিভারি চালান'), L('Challan No', 'চালান নং'), d.challanNo, [
+          [L('Name of the Party', 'পার্টির নাম'), d.party], [L('Bill No', 'বিল নং'), d.billNo || ''],
+          [L('Address', 'ঠিকানা'), d.address], [L('Truck No.', 'ট্রাক নং'), d.vehicle],
+          [L('Receiver Name', 'গ্রহণকারীর নাম'), d.receivedBy || ''], [L('Contact No.', 'যোগাযোগ নং'), d.contact],
+        ])}
+        <table className="ch-table">
           <thead><tr>
-            <th>{L('SL No', 'ক্র.')}</th><th>{L('Description', 'বিবরণ')}</th><th>Job ID</th><th>{L('Buyer', 'বায়ার')}</th><th>{L('Order', 'অর্ডার')}</th>
-            <th>{L('Color', 'রং')}</th><th>F/T</th><th>M.Dia</th><th>F.Dia</th><th>F.GSM</th><th>S.L</th><th>{L('Roll', 'রোল')}</th><th>{L('Quantity', 'পরিমাণ')}</th><th>{L('Remarks', 'মন্তব্য')}</th>
+            <th className="w-desc">{L('DESCRIPTION OF GOODS', 'পণ্যের বিবরণ')}</th><th className="w-buy">{L('BUYER/ORDER NO', 'বায়ার/অর্ডার নং')}</th>
+            <th>{L('M/C DIA', 'এম/সি ডিয়া')}</th><th>{L('FINISH DIA', 'ফিনিশ ডিয়া')}</th><th>{L('SL G.S.M', 'এসএল জিএসএম')}</th><th className="w-col">{L('COLOUR', 'রং')}</th>
+            <th>{L('FABRICS TYPE', 'কাপড়ের ধরন')}</th><th>{L('ROLL BAG', 'রোল/ব্যাগ')}</th><th>{L("WEIGHT KG'S", 'ওজন কেজি')}</th>
           </tr></thead>
           <tbody>
-            {rows.map((l, i) => l.blank ? <tr key={l.key} className="blank-row"><td>{i + 1}</td>{Array.from({ length: 13 }, (_, k) => <td key={k} />)}</tr> : (
-              <tr key={l.job}>
-                <td>{i + 1}</td>
-                <td>{i === 0 && <div>{headline}</div>}{l.description.map((x, k) => <div key={k}>{x}</div>)}</td>
-                <td>{l.job}</td><td>{l.buyer}</td><td>{l.order}</td><td>{l.color}</td><td>{l.ft}</td><td>{l.mDia}</td><td>{l.fDia}</td>
-                <td>{(l.fGsm || []).map((x, k) => <div key={k}>{x}</div>)}</td>
-                <td>{(l.sl || []).map((x, k) => <div key={k}>{x}</div>)}</td>
-                <td>{l.roll}</td><td>{l.qty} Kg</td><td>{l.remark}</td>
+            {d.lines.map((l, i) => (
+              <tr key={l.job} className="ch-line">
+                <td>{i === 0 && <div className="ch-head-line">{headline}</div>}{l.description.map((x, k) => <div key={k}>{x}</div>)}{l.remark && <div className="ch-remark">{l.remark}</div>}</td>
+                <td><div>{l.buyer}</div><div>{l.order}</div><div className="ch-job">{l.job}</div></td>
+                <td>{l.mDia}</td><td>{l.fDia}</td>
+                <td>{(l.sl || []).map((x, k) => <div key={k}>{x}</div>)}{(l.fGsm || []).map((x, k) => <div key={'g' + k}>{x}</div>)}</td>
+                <td>{l.color}</td><td>{l.ft}</td><td>{l.roll}</td><td>{l.qty} Kg</td>
               </tr>
             ))}
+            <tr className="ch-fill"><td /><td /><td /><td /><td /><td /><td /><td /><td /></tr>
           </tbody>
-          <tfoot><tr><td colSpan={11} className="num-c">{L('Total', 'মোট')}</td><td>{rollText}</td><td colSpan={2}>{totalQty} KG</td></tr></tfoot>
+          <tfoot><tr><td colSpan={6} className="ch-nob" /><td className="ch-total">{L('TOTAL', 'মোট')}</td><td>{rollText}</td><td>{totalQty} KG</td></tr></tfoot>
         </table>
-        <Sign labels={[L('Received By', 'গ্রহণকারী'), L('Store Incharge', 'স্টোর ইনচার্জ'), L('Store manager', 'স্টোর ম্যানেজার'), L('Security In-Charge', 'নিরাপত্তা ইনচার্জ'), { label: L('Authorised BY', 'অনুমোদনকারী'), approval }]} />
+        <Sign labels={signs} />
       </section>
       <div className="doc-cut" />
       <section className="doc-half">
-        {common(L('GATE PASS', 'গেট পাস'), d.gatePassNo, L('G.P No:', 'জি.পি নং:'), L('Truck No', 'ট্রাক নং'))}
-        <table>
-          <thead><tr><th>{L('SL', 'ক্র.')}</th><th>{L('Description', 'বিবরণ')}</th><th>{L('Color', 'রং')}</th><th>F/T</th><th>{L('Roll', 'রোল')}</th><th>{L('Quantity', 'পরিমাণ')}</th><th>{L('Remark', 'মন্তব্য')}</th></tr></thead>
-          <tbody><tr>
-            <td>1</td><td>{headline}<br />{L('Challan No', 'চালান নং')}: {d.challanNo}</td><td /><td />
-            <td>{rollText}</td><td>{totalQty} KG</td><td />
-          </tr></tbody>
-          <tfoot><tr><td colSpan={4} className="num-c">{L('Total', 'মোট')}</td><td>{rollText}</td><td colSpan={2}>{totalQty} KG</td></tr></tfoot>
+        {top(L('GATE PASS', 'গেট পাস'), L('Gate Pass No', 'গেট পাস নং'), d.gatePassNo, [
+          [L('Name of the Party', 'পার্টির নাম'), d.party], [L('Truck No.', 'ট্রাক নং'), d.vehicle], [L('Address', 'ঠিকানা'), d.address], [L('Challan No', 'চালান নং'), d.challanNo],
+        ])}
+        <table className="ch-table ch-gp">
+          <thead><tr><th className="w-sl">{L('SL NO', 'ক্র.')}</th><th className="w-desc">{L('DESCRIPTION OF GOODS', 'পণ্যের বিবরণ')}</th><th>{L('QTY./ROLLS', 'পরিমাণ/রোল')}</th><th>{L('TOTAL QTY.', 'মোট পরিমাণ')}</th><th>{L('REMARKS', 'মন্তব্য')}</th></tr></thead>
+          <tbody>
+            <tr className="ch-line"><td>1</td><td>{headline}</td><td>{rollText}</td><td>{totalQty} KG</td><td /></tr>
+            <tr className="ch-fill"><td /><td /><td /><td /><td /></tr>
+          </tbody>
         </table>
-        <Sign labels={[L('Received By', 'গ্রহণকারী'), L('Store Incharge', 'স্টোর ইনচার্জ'), L('Store manager', 'স্টোর ম্যানেজার'), L('Security In-Charge', 'নিরাপত্তা ইনচার্জ'), { label: L('Authorised', 'অনুমোদনকারী'), approval }]} />
+        <Sign labels={signs} />
       </section>
     </article>
   );
@@ -137,31 +150,56 @@ export function ChallanSheet({ co, d, kind = 'fabrics_delivery', approval = null
 export function BillSheet({ co, d }) {
   const { lang, money } = useI18n();
   const L = (en, bn) => (lang === 'bn' ? bn : en);
+  const bn = lang === 'bn';
+  const name = (bn && co.company_name_bn) || co.company_name || 'Company Name';
+  const address = (bn && co.company_address_bn) || co.company_address;
   const amount = (l) => Math.round(Number(l.qty) * Number(l.rate) * 100) / 100;
   const total = d.lines.reduce((s, l) => s + amount(l), 0);
   const qty = d.lines.reduce((s, l) => s + Number(l.qty), 0);
+  // Styled like the delivery challan: ribbon title, blue table header, vertical lines only. Only the lines that have values are printed.
   return (
-    <article className="doc doc-bill">
-      <Head co={co} centreAddress={false}>
-        <div className="doc-topline"><div><b>{L('BILL No:', 'বিল নং:')}</b><br /><b>{d.billNo}</b></div><div /><div><b>{L('Date', 'তারিখ')}: {d.date}</b></div></div>
-        <Box>{L('BILL', 'বিল')}</Box>
-      </Head>
-      <div className="doc-party">
-        <div><b>{L('Party', 'পার্টি')}: {d.party}</b><br /><b>{L('Address', 'ঠিকানা')}: {d.address}</b></div>
-        <div><b>{L('Vehicle No', 'গাড়ি নং')}: {d.vehicle}</b><br /><b>{L('Contact No', 'যোগাযোগ')}: {d.contact}</b></div>
-      </div>
-      <table>
-        <thead><tr><th>{L('SL No', 'ক্র.')}</th><th>Job Id</th><th>{L('Buyer', 'বায়ার')}</th><th>{L('Order', 'অর্ডার')}</th><th>{L('Challan No', 'চালান নং')}</th><th>{L('Challan Date', 'চালানের তারিখ')}</th><th>{L('Fabrics Type', 'কাপড়ের ধরন')}</th><th>{L('Quantity KG', 'পরিমাণ কেজি')}</th><th>{L('Rate BDT', 'রেট টাকা')}</th><th>{L('Amount', 'টাকা')}</th></tr></thead>
-        <tbody>
-          {pad(d.lines, 3).map((l, i) => l.blank ? <tr key={l.key} className="blank-row"><td>{i + 1}</td>{Array.from({ length: 9 }, (_, k) => <td key={k} />)}</tr> : (
-            <tr key={l.job}><td>{i + 1}</td><td>{l.job}</td><td>{l.buyer}</td><td>{l.order}</td><td>{l.challanNo}</td><td>{l.challanDate}</td><td>{l.ft}</td>
-              <td className="num">{l.qty}</td><td className="num">{l.rate}</td><td className="num">{money(amount(l))}</td></tr>
+    <article className="doc doc-challan doc-bill">
+      <section className="ch-one">
+        <header className="ch-head">
+          <div className="ch-brand">
+            {co.company_logo && <img className="ch-logo" src={co.company_logo} alt="" />}
+            <div className="ch-name">
+              <h1>{name}</h1>
+              {co.company_tagline && <div className="ch-tag">{co.company_tagline}</div>}
+              <div className="ch-contact">{[co.company_phone, co.company_email].filter(Boolean).join('   ')}</div>
+              <div className="ch-contact">{address}</div>
+            </div>
+          </div>
+          <div className="ch-ribbon"><span>{L('BILL', 'বিল')}</span></div>
+        </header>
+        <div className="ch-no-date">
+          <div className="ch-no"><span>{L('Bill No', 'বিল নং')}</span><b>{d.billNo}</b></div>
+          <div className="ch-date">{L('Date', 'তারিখ')} : <i>{d.date}</i></div>
+        </div>
+        <div className="ch-fields">
+          {[[L('Name of the Party', 'পার্টির নাম'), d.party], [L('Truck No.', 'ট্রাক নং'), d.vehicle], [L('Address', 'ঠিকানা'), d.address], [L('Contact No.', 'যোগাযোগ নং'), d.contact]].map(([label, value], i) => (
+            <div className="ch-f" key={i}><span>{label}</span><i>{value}</i></div>
           ))}
-        </tbody>
-        <tfoot><tr><td colSpan={7} className="num-c">{L('Total', 'মোট')}</td><td className="num">{qty}</td><td /><td className="num">{money(total)}</td></tr></tfoot>
-      </table>
-      <p className="doc-words">{L('In Word', 'কথায়')} : {amountInWords(total, lang)}</p>
-      <Sign labels={[L('Received By', 'গ্রহণকারী'), L('Store Incharge', 'স্টোর ইনচার্জ'), L('Prepared By', 'প্রস্তুতকারী'), L('Authorised BY', 'অনুমোদনকারী')]} />
+          <div className="ch-f ch-wide"><span>{L('Remarks', 'মন্তব্য')}</span><i>{d.remarks || ''}</i></div>
+        </div>
+        <table className="ch-table bill-t">
+          <thead><tr>
+            <th className="w-sl">{L('SL NO', 'ক্র.')}</th><th>{L('ORDER NO', 'অর্ডার নং')}</th><th className="w-name">{L('BUYER NAME', 'বায়ারের নাম')}</th><th>{L('CHALLAN NO', 'চালান নং')}</th>
+            <th>{L('DATE', 'তারিখ')}</th><th>{L('FABRICS TYPE', 'কাপড়ের ধরন')}</th><th>{L('QUALITY IN KG', 'পরিমাণ কেজি')}</th><th>{L('RATE BDT/KG', 'রেট টাকা/কেজি')}</th><th>{L('AMOUNT BDT', 'টাকা')}</th>
+          </tr></thead>
+          <tbody>
+            {d.lines.map((l, i) => (
+              <tr key={l.job} className="ch-line">
+                <td>{String(i + 1).padStart(2, '0')}</td><td>{l.order}<div className="ch-job">{l.job}</div></td><td>{l.buyer}</td><td>{l.challanNo}</td><td>{l.challanDate}</td><td>{l.ft}</td>
+                <td>{l.qty} KG</td><td>{l.rate}</td><td>{money(amount(l))}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot><tr><td colSpan={6} className="ch-total">{L('TOTAL', 'মোট')}</td><td>{qty} KG</td><td /><td>{money(total)}</td></tr></tfoot>
+        </table>
+        <div className="ch-words"><span>{L('In Word:', 'কথায়:')}</span> <b>{amountInWords(total, lang)}</b></div>
+        <Sign labels={[L('Received By', 'গ্রহণকারী'), L('Prepared By', 'প্রস্তুতকারী'), { label: L('Authorised Signatury', 'অনুমোদনকারী') }]} />
+      </section>
     </article>
   );
 }

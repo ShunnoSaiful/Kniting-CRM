@@ -18,8 +18,8 @@ async function listBills({ q, limit = 5000, offset = 0 } = {}) {
 
 async function getBill(id) {
   const { rows: [b] } = await pool.query(
-    `SELECT b.id, b.bill_no, b.side, b.status, b.void_reason, c.id AS challan_id, c.challan_no, c.external_challan_no, c.kind, c.vehicle_no, c.received_by, c.receiver_contact,
-            to_char(c.doc_date, 'YYYY-MM-DD') AS doc_date, p.name_en AS party_name_en, p.address AS party_address, p.phone AS party_phone, t.total::float8 AS total
+    `SELECT b.id, b.bill_no, b.side, b.status, b.void_reason, c.id AS challan_id, c.challan_no, c.external_challan_no, c.kind, c.vehicle_no, c.remarks, c.received_by, c.receiver_contact,
+            to_char(c.doc_date, 'YYYY-MM-DD') AS doc_date, to_char(b.created_at AT TIME ZONE 'Asia/Dhaka', 'YYYY-MM-DD') AS bill_date, p.name_en AS party_name_en, p.address AS party_address, p.phone AS party_phone, t.total::float8 AS total
        FROM bill b JOIN challan c ON c.id = b.challan_id JOIN party p ON p.id = b.party_id JOIN bill_total t ON t.bill_id = b.id WHERE b.id = $1`, [id]);
   if (!b) throw httpError(404, 'bill not found');
   const { rows: lines } = await pool.query(

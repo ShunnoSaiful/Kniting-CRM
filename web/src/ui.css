@@ -722,3 +722,182 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 .wheel-valid { position: absolute; left: 0; bottom: 0; width: 100%; height: 1px; opacity: 0; pointer-events: none; border: 0; padding: 0; }
 .wheel-open { background: transparent !important; border: 0 !important; color: #64748b !important; padding: 4px !important; height: auto !important; box-shadow: none !important; cursor: pointer; display: inline-flex; }
 .mantine-InputBase-input[type="button"], button.mantine-InputBase-input { text-align: left; display: flex; align-items: center; background: #fff; color: var(--ink, #16202a); }
+
+/* Printed documents (and their on-screen view) have square tables and boxes: no rounded corners anywhere inside the sheet. */
+.doc, .doc *, .sheet, .sheet *, .printable, .printable *, .paper .doc *, .paper .sheet * { border-radius: 0 !important; }
+
+/* Delivery challan and gate pass: laid out like the company's printed form (blue ribbon title, dotted fill-in lines, blue table). */
+.doc-challan { --cb: #1f6fc4; padding: 6mm 9mm; }
+.doc-challan .doc-half { display: flex; flex-direction: column; min-height: 134mm; break-inside: avoid; }
+.doc-challan .ch-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 6mm; }
+.doc-challan .ch-brand { display: flex; gap: 3mm; align-items: center; min-width: 0; }
+.doc-challan .ch-logo { max-height: 17mm; max-width: 36mm; object-fit: contain; }
+.doc-challan .ch-name h1 { margin: 0; font-size: 21pt; font-weight: 500; line-height: 1.05; letter-spacing: .2px; text-align: left; }
+.doc-challan .ch-tag { font-size: 7.5pt; letter-spacing: 2.6px; color: #333; margin-top: 1mm; }
+.doc-challan .ch-contact { font-size: 7pt; color: #222; margin-top: .6mm; }
+.doc-challan .ch-ribbon { flex: none; background: var(--cb); color: #fff; padding: 2.2mm 6mm 2.2mm 9mm; margin-right: -9mm; margin-top: 2mm; clip-path: polygon(5mm 0, 100% 0, 100% 100%, 0 100%); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.doc-challan .ch-ribbon span { font-family: Georgia, 'Times New Roman', serif; font-weight: 700; font-size: 11pt; letter-spacing: 1.2px; white-space: nowrap; }
+.doc-challan .ch-no-date { display: flex; justify-content: space-between; align-items: flex-end; margin: 2mm 0 1mm; font-size: 9.5pt; }
+.doc-challan .ch-no b { font-size: 15pt; margin-left: 2mm; }
+.doc-challan .ch-date i { font-style: normal; display: inline-block; min-width: 38mm; border-bottom: 1px dotted #000; text-align: center; font-weight: 700; }
+.doc-challan .ch-fields { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.2mm 6mm; font-size: 9pt; margin-bottom: 2.5mm; }
+.doc-challan .ch-f { display: flex; align-items: flex-end; gap: 1.5mm; min-width: 0; }
+.doc-challan .ch-f span { flex: none; white-space: nowrap; }
+.doc-challan .ch-f i { flex: 1; min-width: 0; min-height: 4.2mm; font-style: normal; font-weight: 700; border-bottom: 1px dotted #000; padding-left: 2mm; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-challan .ch-table { flex: 1; width: 100%; border: 1.4px solid var(--cb); border-collapse: collapse; table-layout: fixed; background: #fff; }
+.doc-challan .ch-table th { background: var(--cb) !important; color: #fff !important; border: 1px solid #fff; border-left-color: var(--cb); font-size: 7.5pt; font-weight: 700; padding: 1.6mm 1mm; text-align: center; vertical-align: middle; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.doc-challan .ch-table td { border: 0; border-left: 1px solid var(--cb); border-right: 1px solid var(--cb); padding: 1mm 1.2mm; font-size: 8.5pt; text-align: center; vertical-align: top; background: #fff; }
+.doc-challan .ch-table td:first-child { text-align: left; }
+.doc-challan .ch-table tr.ch-fill td { height: 100%; }
+.doc-challan .ch-table tfoot td { border: 1px solid var(--cb); font-weight: 700; text-align: center; padding: 1.2mm; }
+.doc-challan .ch-table tfoot td.ch-nob { border: 0; }
+.doc-challan .ch-table th.w-desc { width: 22%; } .doc-challan .ch-table th.w-buy { width: 15%; } .doc-challan .ch-table th.w-col { width: 11%; } .doc-challan .ch-table th.w-sl { width: 9%; }
+.doc-challan .ch-head-line { font-weight: 700; margin-bottom: 1mm; }
+.doc-challan .ch-job, .doc-challan .ch-remark { font-size: 7.5pt; color: #444; }
+.doc-challan .ch-gp { flex: none; height: 30mm; }
+.doc-challan .doc-sign { margin-top: 9mm; gap: 5mm; }
+.doc-challan .doc-sign span { display: none; }
+.doc-challan .doc-sign > div { border-top: 0; text-decoration: underline; font-size: 8pt; padding-top: 0; }
+.doc-challan .doc-cut { margin: 2mm 0 3mm; border-top: 1px dotted #000; }
+@media screen {
+  .paper .ch-brand { display: none; }
+  .paper .doc-challan .ch-head { justify-content: flex-end; }
+  .paper .doc-challan .doc-half { min-height: 0 !important; }
+  .paper .doc-challan .ch-table tr.ch-fill td { height: 60mm; }
+}
+.doc-challan .ch-table td, .doc-challan .ch-table tr:hover td, .doc-challan .ch-table tr:nth-child(even) td { background: #fff !important; }
+.doc-challan .ch-table tfoot td.ch-nob { background: transparent !important; }
+.doc-challan .doc-half:first-of-type { min-height: 160mm; }
+.doc-challan .doc-half:last-of-type { min-height: 108mm; }
+.doc-challan .ch-gp { flex: 1; height: auto; }
+.doc-challan .ch-gp tr.ch-fill td { height: 100%; }
+@media screen { .paper .doc-challan .doc-half:first-of-type { min-height: 0 !important; } }
+.doc-challan .ch-table, .doc-challan .ch-table tbody, .doc-challan .ch-table tr, .doc-challan .ch-table tr.ch-fill, .doc-challan .ch-table tr.ch-fill td { background: #fff !important; background-image: none !important; }
+
+/* Challan tweaks: challan number the same size as the other text, no dotted lines under the field values, description column left aligned, logo kept in the view. */
+.doc-challan .ch-no b { font-size: 9pt; margin-left: 1.5mm; }
+.doc-challan .ch-f i, .doc-challan .ch-date i { border-bottom: 0 !important; }
+.doc-challan .ch-date i { min-width: 0; text-align: left; }
+.doc-challan .ch-table th:first-child { text-align: left; padding-left: 1.5mm; }
+.doc-challan .ch-gp th.w-desc, .doc-challan .ch-gp td:nth-child(2) { text-align: left; }
+.doc-challan .ch-logo { max-height: 20mm; max-width: 40mm; }
+@media screen {
+  .paper .ch-brand { display: flex !important; }
+  .paper .ch-name { display: none; }
+  .paper .doc-challan .ch-head { justify-content: space-between; }
+}
+
+/* Company block sits in the middle of the header, like the printed form; ribbon title is white; field values line up in a column. */
+.doc-challan .ch-brand { flex: 1; position: relative; justify-content: center; min-height: 17mm; }
+.doc-challan .ch-logo { position: absolute; left: 0; top: 0; }
+.doc-challan .ch-name { text-align: center; }
+.doc-challan .ch-name h1 { text-align: center; }
+.doc-challan .ch-ribbon, .doc-challan .ch-ribbon span { color: #fff !important; }
+.doc-challan .ch-f:nth-child(odd) span, .doc-challan .ch-no { min-width: 30mm; display: inline-block; }
+.doc-challan .ch-f:nth-child(even) span { min-width: 17mm; }
+.doc-challan .ch-f { text-align: left; }
+.doc-challan .ch-f i { text-align: left; padding-left: 1mm; }
+@media screen { .paper .ch-brand { justify-content: flex-start; } }
+.doc-challan .ch-no { min-width: 0; display: block; }
+.doc-challan .ch-no span { display: inline-block; min-width: 30mm; }
+.doc-challan .ch-no b { margin-left: 0; padding-left: 1mm; }
+.doc-challan .ch-f:nth-child(even) { justify-content: flex-end; }
+.doc-challan .ch-f:nth-child(even) span { min-width: 0; }
+.doc-challan .ch-f:nth-child(even) i { flex: 0 1 auto; min-width: 28mm; text-align: right; padding-left: 0; }
+.doc-challan .ch-no-date .ch-date { text-align: right; }
+
+/* Gate pass is one third the size of the delivery challan: challan about 200mm tall, gate pass about 74mm. */
+.doc-challan .doc-half:first-of-type { min-height: 200mm; }
+.doc-challan .doc-half:last-of-type { min-height: 0; height: 74mm; overflow: hidden; }
+.doc-challan .doc-half:last-of-type .ch-logo { max-height: 13mm; max-width: 28mm; }
+.doc-challan .doc-half:last-of-type .ch-brand { min-height: 13mm; }
+.doc-challan .doc-half:last-of-type .ch-name h1 { font-size: 15pt; }
+.doc-challan .doc-half:last-of-type .ch-tag, .doc-challan .doc-half:last-of-type .ch-contact { font-size: 6.5pt; margin-top: .2mm; }
+.doc-challan .doc-half:last-of-type .ch-ribbon { padding: 1.6mm 5mm 1.6mm 8mm; }
+.doc-challan .doc-half:last-of-type .ch-fields { margin-bottom: 1.5mm; gap: .6mm 6mm; }
+.doc-challan .doc-half:last-of-type .ch-table th { padding: 1mm; }
+.doc-challan .doc-half:last-of-type .doc-sign { margin-top: 4mm; }
+.doc-challan .doc-half:last-of-type { overflow: visible; }
+
+/* Company name and details centred on the A4 page itself (not just between the logo and the ribbon). */
+.doc-challan .ch-head { position: relative; min-height: 18mm; }
+.doc-challan .ch-brand { position: static; }
+.doc-challan .ch-logo { position: absolute; left: 0; top: 0; }
+.doc-challan .ch-name { position: absolute; left: 40mm; right: 40mm; top: 0; text-align: center; }
+.doc-challan .doc-half:last-of-type .ch-head { min-height: 14mm; }
+.doc-challan .doc-half:last-of-type .ch-name { left: 32mm; right: 34mm; }
+@media screen { .paper .ch-name { display: none; } }
+.doc-challan .ch-head { min-height: 22mm; } .doc-challan .doc-half:last-of-type .ch-head { min-height: 16mm; }
+.doc-challan .ch-f { gap: 2.5mm; }
+.doc-challan .ch-f:nth-child(odd) span, .doc-challan .ch-no span { min-width: 0; }
+.doc-challan .ch-f i, .doc-challan .ch-no b { padding-left: 0; }
+.doc-challan .ch-no span { margin-right: 2.5mm; }
+.doc-challan .ch-f:nth-child(even) i { min-width: 0; text-align: left; }
+.doc-challan .ch-f:nth-child(even) { justify-content: flex-end; }
+.doc-challan .ch-no { display: flex; align-items: baseline; gap: 2.5mm; }
+.doc-challan .ch-no span { margin-right: 0; }
+
+/* Bill: laid out like the factory's ruled bill book page (blue grid, blank rows, total at the bottom). */
+.doc-billform { --cb: #1f6fc4; padding: 6mm 9mm; }
+.doc-billform .ch-head { position: relative; min-height: 24mm; }
+.doc-billform .ch-logo { position: absolute; left: 0; top: 0; max-height: 20mm; max-width: 40mm; object-fit: contain; }
+.doc-billform .ch-name { position: absolute; left: 40mm; right: 40mm; top: 0; text-align: center; }
+.doc-billform .ch-name h1 { margin: 0; font-size: 21pt; font-weight: 500; line-height: 1.05; text-align: center; }
+.doc-billform .ch-tag { font-size: 7.5pt; letter-spacing: 2.6px; color: #333; margin-top: 1mm; }
+.doc-billform .ch-contact { font-size: 7pt; color: #222; margin-top: .6mm; }
+.doc-billform .bf-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; margin: 2mm 0 2mm; font-size: 9.5pt; }
+.doc-billform .bf-no b { margin-left: 2mm; }
+.doc-billform .bf-box span { display: inline-block; border: 1.5px solid var(--cb); color: var(--cb); font-weight: 700; padding: .6mm 5mm; font-size: 11pt; }
+.doc-billform .bf-date { text-align: right; }
+.doc-billform .bf-date i { display: inline-block; min-width: 55mm; font-style: normal; font-weight: 700; border-bottom: 1px dotted #000; text-align: center; }
+.doc-billform .bf-line { display: flex; align-items: flex-end; gap: 2mm; font-size: 9.5pt; margin-bottom: 1.6mm; }
+.doc-billform .bf-line span { flex: none; }
+.doc-billform .bf-line i { flex: 1; min-height: 5mm; font-style: normal; font-weight: 700; border-bottom: 1px dotted #000; padding-left: 4mm; }
+.doc-billform .bf-table { width: 100%; border-collapse: collapse; table-layout: fixed; border: 1.2px solid var(--cb); background: #fff; margin-top: 3mm; }
+.doc-billform .bf-table th { border: 1px solid var(--cb); color: var(--cb); background: #fff !important; font-size: 8.5pt; font-weight: 500; padding: 1.2mm 1mm; text-align: center; vertical-align: middle; }
+.doc-billform .bf-table td { border: 1px solid var(--cb); height: 10.4mm; padding: 0 1.2mm; font-size: 9pt; text-align: center; vertical-align: middle; background: #fff !important; }
+.doc-billform .bf-table th.w-sl { width: 8%; } .doc-billform .bf-table th.w-name { width: 19%; }
+.doc-billform .bf-job { font-size: 6.5pt; color: #555; line-height: 1; }
+.doc-billform .bf-total td { font-weight: 700; }
+.doc-billform .bf-totalword { text-align: center; font-weight: 700; font-size: 10pt; margin-top: 1mm; }
+.doc-billform .bf-words { font-size: 9.5pt; margin: 2mm 0 0 4mm; font-weight: 700; }
+.doc-billform .bf-words span { font-weight: 400; margin-right: 3mm; }
+.doc-billform .doc-sign { margin-top: 16mm; gap: 14mm; }
+.doc-billform .doc-sign > div { color: var(--cb); font-size: 8.5pt; }
+.doc-billform .doc-sign span { border-top: 1px solid var(--cb); }
+@media screen {
+  .paper .doc-billform .ch-name { display: none; }
+  .paper .doc-billform .ch-head { min-height: 20mm; }
+  .paper .doc-billform .bf-table td { height: 6mm; }
+}
+
+/* Bill uses the delivery challan look: one tall section, only lines with values, words and signatures under the table. */
+.doc-challan .ch-one { display: flex; flex-direction: column; min-height: 262mm; }
+.doc-bill .ch-table td:first-child { text-align: center; }
+.doc-bill .ch-table th:first-child { text-align: center; }
+.doc-bill .ch-table th.w-sl { width: 7%; } .doc-bill .ch-table th.w-name { width: 17%; }
+.doc-bill .ch-table tfoot td.ch-total { text-align: right; padding-right: 3mm; }
+.doc-bill .ch-table tfoot td.ch-total { border: 1px solid var(--cb); }
+.doc-challan .ch-words { font-size: 9.5pt; margin: 3mm 0 0 1mm; }
+.doc-challan .ch-words span { margin-right: 3mm; }
+@media screen {
+  .paper .doc-challan .ch-one { min-height: 0; }
+  .paper .doc-bill .ch-table tr.ch-fill td { height: 50mm; }
+}
+.doc-challan.doc-bill .ch-one { min-height: 0; }
+.doc-bill .ch-table { flex: none; height: auto; }
+.doc-bill .ch-table tbody td { border-bottom: 1px solid var(--cb); height: 9mm; vertical-align: middle; }
+.doc-challan .ch-fields .ch-wide { grid-column: 1 / -1; }
+.doc-challan.doc-bill .ch-one { min-height: 262mm; }
+.doc-bill .doc-sign { margin-top: auto; padding-top: 12mm; }
+@media screen { .paper .doc-challan.doc-bill .ch-one { min-height: 0; } .paper .doc-bill .doc-sign { margin-top: 10mm; padding-top: 0; } }
+
+/* Login: lock-screen style card */
+@layer components {
+  .login .card { max-width: 380px; }
+  .login-avatar { width: 84px; height: 84px; margin: 6px auto 8px; border-radius: 50% !important; display: grid; place-items: center; font-size: 34px; font-weight: 700; background: var(--accent-soft); color: var(--accent); border: 3px solid #fff; box-shadow: 0 4px 14px rgba(22,32,42,.15); }
+  .login-user { margin: 0 0 16px; font-size: 17px; font-weight: 600; }
+  .pw-wrap { position: relative; display: block; }
+  .pw-wrap input { padding-right: 42px; }
+  .pw-eye { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; padding: 0; display: grid; place-items: center; background: transparent !important; color: var(--muted) !important; border: 0 !important; box-shadow: none !important; }
+}
