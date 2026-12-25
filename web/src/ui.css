@@ -960,3 +960,7 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 .nav-group.open > .nav-collapse > .nav-sub { margin-top: 2px; margin-bottom: 6px; }
 .nav-head .ic:last-child { transition: transform .28s cubic-bezier(.4,0,.2,1); }
 @media (prefers-reduced-motion: reduce) { .nav-collapse, .nav-collapse > .nav-sub, .nav-head .ic:last-child { transition: none; } }
+
+@media print {
+  .cust, .cust-fab, .cust-scrim, .no-print, .sidebar, .topbar, .modal-print, .mantine-Modal-header, .toolbar { display: none !important; }
+}
