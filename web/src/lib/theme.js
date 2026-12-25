@@ -50,3 +50,8 @@ export function applyTheme(co = {}) {
   set('--app-font-size', size ? `${size}px` : '');
   for (const [k, f] of [['xs', 0.82], ['sm', 0.95], ['md', 1], ['lg', 1.15], ['xl', 1.3]]) set(`--mantine-font-size-${k}`, size ? `${(size * f).toFixed(1)}px` : '');
 }
+
+// The whole look (theme + app logo/name) is cached so it is right on the very first paint, then refreshed from the server.
+export const getBrand = () => { try { return JSON.parse(localStorage.getItem('brand') || '{}'); } catch { return {}; } };
+export function saveBrand(co) { try { localStorage.setItem('brand', JSON.stringify(co)); } catch { /* too large or private mode */ } }
+export function applyCachedTheme() { const b = getBrand(); if (b && typeof b === 'object') applyTheme(b); }

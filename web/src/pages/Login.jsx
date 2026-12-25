@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { api, setToken } from '../api.js';
 import { useI18n } from '../i18n.jsx';
 import { Inp } from '../components/Inputs.jsx';
+import { getBrand } from '../lib/theme.js';
 import { LoginSchema, check } from '../schemas.js';
 
 const KEY = 'lastUser';
@@ -39,11 +40,12 @@ export default function Login({ onSignedIn }) {
     setLast(null); setUsername(''); setPassword(''); setError('');
   }
 
+  const logo = getBrand().company_app_logo;
   const shown = last?.name || last?.username || '';
   return (
     <div className="login">
       <form noValidate onSubmit={submit} className="card">
-        <div className="login-mark">{(t('appName') || 'B').charAt(0)}</div>
+        {logo && <img className="login-logo" src={logo} alt="" />}
         <h1>{t('welcomeBack')}</h1>
         {last ? (
           <>

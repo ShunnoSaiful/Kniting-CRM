@@ -927,3 +927,4 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
   .wheel-item { transition: opacity .12s, transform .12s; }
 }
 @media print { * { animation: none !important; transition: none !important; } }
+.login-logo { display: block; max-width: 160px; max-height: 64px; margin: 0 auto 14px; object-fit: contain; }

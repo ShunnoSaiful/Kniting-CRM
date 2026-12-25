@@ -23,8 +23,10 @@ const theme = createTheme({
   defaultRadius: 'md',
 });
 
-import { applyCachedLayout } from './lib/theme.js';
+import { applyCachedLayout, applyCachedTheme, applyTheme, saveBrand } from './lib/theme.js';
 applyCachedLayout();
+applyCachedTheme();
+fetch('/api/branding').then((r) => (r.ok ? r.json() : null)).then((c) => { if (c) { applyTheme(c); saveBrand(c); window.dispatchEvent(new Event('brand')); } }).catch(() => {});
 import { watchTables } from './lib/cards.js';
 watchTables();
 

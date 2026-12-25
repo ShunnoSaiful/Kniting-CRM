@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { applyTheme } from './lib/theme.js';
+import { applyTheme, getBrand, saveBrand } from './lib/theme.js';
 import ThemeCustomizer from './components/ThemeCustomizer.jsx';
 import { useMantineColorScheme } from '@mantine/core';
 import { NavLink, Navigate, Route, Routes, useLocation } from 'react-router-dom';
@@ -86,9 +86,9 @@ export default function App() {
   const [openGroups, setOpenGroups] = useState({});
   const [waiting, setWaiting] = useState(0);
   const [pending, setPending] = useState([]);
-  const [appLogo, setAppLogo] = useState('');
-  const [appName, setAppName] = useState('');
-  const [showName, setShowName] = useState(true);
+  const [appLogo, setAppLogo] = useState(() => getBrand().company_app_logo || '');
+  const [appName, setAppName] = useState(() => getBrand().company_app_name || '');
+  const [showName, setShowName] = useState(() => getBrand().company_app_show_name !== '0');
   const { setColorScheme } = useMantineColorScheme();
   const [dark, setDark] = useState(() => { try { const v = localStorage.getItem('theme'); return v ? v === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } });
   useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; setColorScheme(dark ? 'dark' : 'light'); try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } }, [dark]);
@@ -99,10 +99,15 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    const f = () => { const b = getBrand(); setAppLogo(b.company_app_logo || ''); setAppName(b.company_app_name || ''); setShowName(b.company_app_show_name !== '0'); };
+    window.addEventListener('brand', f); return () => window.removeEventListener('brand', f);
+  }, []);
+
+  useEffect(() => {
     if (!user) return;
     api('GET', '/api/dashboard?period=total').then((d) => setWaiting(Number(d.waiting_approval) || 0)).catch(() => {});
     api('GET', '/api/approvals/pending').then(setPending).catch(() => {});
-    api('GET', '/api/company').then((c) => { setAppLogo(c.company_app_logo || ''); setAppName(c.company_app_name || ''); setShowName(c.company_app_show_name !== '0'); applyTheme(c); }).catch(() => {});
+    api('GET', '/api/company').then((c) => { setAppLogo(c.company_app_logo || ''); setAppName(c.company_app_name || ''); setShowName(c.company_app_show_name !== '0'); applyTheme(c); saveBrand(c); }).catch(() => {});
   }, [user, pathname]);
 
   if (!ready) return null;
@@ -128,7 +133,7 @@ export default function App() {
     <div className={`shell${menuOpen ? ' menu-open' : ''}${collapsed ? ' collapsed' : ''}`}>
       <div className="scrim" onClick={() => setMenuOpen(false)} />
       <aside className="sidebar">
-        <h1 className={`brand${appLogo && !showName ? " logo-only" : ""}`}>{appLogo ? <img src={appLogo} alt="" /> : <BrandMark />}{(!appLogo || showName) && <span>{appName || t('appName')}</span>}</h1>
+        <h1 className={`brand${appLogo && !showName ? " logo-only" : ""}`}>{appLogo && <img src={appLogo} alt="" />}{appName && showName && <span>{appName}</span>}</h1>
         <nav>
           <NavLink to="/" end className={({ isActive }) => `top-link${isActive ? ' active' : ''}`} onClick={() => setMenuOpen(false)}><Icon name="home" /><span>{t('nav.home')}</span></NavLink>
           {GROUPS.map(([g, items]) => {

@@ -114,6 +114,12 @@ function createApp() {
     if (!logo) return res.redirect('/icon-512.png');
     res.set('Cache-Control', 'no-cache').type(logo.type).send(logo.buf);
   }));
+  // Public branding (colours, layout, app logo/name) so the look is right before sign-in and on first paint.
+  app.get('/api/branding', wrap(async (req, res) => {
+    const c = await settings.getCompany();
+    const keys = ['company_theme_color', 'company_theme_font_color', 'company_theme_font', 'company_theme_font_size', 'company_ui_layout', 'company_ui_topbar', 'company_ui_sidebar', 'company_app_logo', 'company_app_name', 'company_app_show_name'];
+    res.set('Cache-Control', 'no-cache').json(Object.fromEntries(keys.map((k) => [k, c[k] || ''])));
+  }));
   app.get('/api/company', authenticate, wrap(async (req, res) => res.json(await settings.getCompany())));
   app.post('/api/settings/test-email', authenticate, requireAdmin, wrap(async (req, res) => {
     const to = req.body.to;
