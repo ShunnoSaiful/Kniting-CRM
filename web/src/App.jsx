@@ -146,11 +146,11 @@ export default function App() {
                 <button type="button" className="nav-head" onClick={() => toggleGroup(g, hasActive)} aria-expanded={open}>
                   <Icon name={GROUP_ICON[g] || 'doc_files'} /><span>{t(`grp.${g}`)}</span><Icon name="chevron" size={14} />
                 </button>
-                {open && (
-                  <div className="nav-sub">
+                <div className="nav-collapse" aria-hidden={!open}>
+                  <div className="nav-sub" inert={!open}>
                     {mine.map((m) => <NavLink key={m} to={`/${m}`} onClick={() => setMenuOpen(false)} className={({ isActive }) => (isActive ? 'active' : '')}>{t(`nav.${m}`)}</NavLink>)}
                   </div>
-                )}
+                </div>
               </div>
             );
           })}

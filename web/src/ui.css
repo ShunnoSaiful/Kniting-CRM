@@ -942,3 +942,21 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 .doc .mr-cols th, .doc .mr-cols td { overflow-wrap: anywhere; }
 .doc .mr-cols td.num, .doc .mr-cols th.num { white-space: nowrap !important; }
 .doc .mr-cols th, .doc .mr-cols td { padding-left: 3px !important; padding-right: 3px !important; font-size: 9.5px !important; }
+
+/* Printing: only the document exists in the print flow (hidden app chrome must not add blank pages) */
+@media print {
+  html, body { height: auto !important; overflow: visible !important; }
+  body:has(.printable) > #root { display: none !important; }
+  body:has(.printable) > *:not(.printable):not(script):not(style) { display: none !important; }
+  .printable { position: static !important; inset: auto !important; }
+  .doc { min-height: 0 !important; height: auto; }
+  .doc.doc-monthly, .doc-challan { page-break-inside: avoid; }
+}
+
+/* Sidebar groups open and close smoothly (height animates, nothing jumps) */
+.nav-collapse { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .28s cubic-bezier(.4,0,.2,1), opacity .22s; opacity: 0; }
+.nav-group.open > .nav-collapse { grid-template-rows: 1fr; opacity: 1; }
+.nav-collapse > .nav-sub { overflow: hidden; min-height: 0; margin-top: 0; margin-bottom: 0; transition: margin .28s cubic-bezier(.4,0,.2,1); }
+.nav-group.open > .nav-collapse > .nav-sub { margin-top: 2px; margin-bottom: 6px; }
+.nav-head .ic:last-child { transition: transform .28s cubic-bezier(.4,0,.2,1); }
+@media (prefers-reduced-motion: reduce) { .nav-collapse, .nav-collapse > .nav-sub, .nav-head .ic:last-child { transition: none; } }
