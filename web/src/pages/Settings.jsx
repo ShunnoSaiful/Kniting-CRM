@@ -69,7 +69,7 @@ export default function Settings() {
           <label className="file-btn">{t('stAppLogo')}<Inp type="file" accept="image/png,image/jpeg" hidden onChange={pickAppLogo} /></label>
           {f.company_app_logo ? <><img src={f.company_app_logo} alt="" className="logo-preview" /><button type="button" className="secondary" onClick={() => setF({ ...f, company_app_logo: '' })}>{t('delete')}</button></> : <span className="muted">PNG / JPEG, 300 KB</span>}
         </div>
-        <Field label={t('stAppName')} value={f.company_app_name} onChange={set('company_app_name')} placeholder="BackslashERP" />
+        <Field label={t('stAppName')} value={f.company_app_name} onChange={set('company_app_name')} placeholder="Byteslash" />
         <label className="check-row"><input type="checkbox" checked={f.company_app_show_name !== '0'} onChange={(e) => setF({ ...f, company_app_show_name: e.target.checked ? '1' : '0' })} /> {t('stAppShowName')}</label>
         <h3>{t('stTheme')}</h3>
         <div className="theme-row">

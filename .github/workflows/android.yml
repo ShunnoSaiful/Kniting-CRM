@@ -1,0 +1,45 @@
+name: Android APK
+
+# Builds an installable APK of the app. The APK is only a shell that opens the live site
+# (mobile/capacitor.config.json -> server.url), so a normal deploy updates the app on phones.
+# You only rebuild the APK to change the icon, name or the site address.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['mobile/**', '.github/workflows/android.yml']
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Install and create the Android project
+        working-directory: mobile
+        run: |
+          npm install
+          npx cap add android
+          npx capacitor-assets generate --android --assetPath assets
+          npx cap sync android
+      - name: Build debug APK
+        working-directory: mobile/android
+        run: ./gradlew assembleDebug --no-daemon
+      - name: Name the APK
+        run: cp mobile/android/app/build/outputs/apk/debug/app-debug.apk Byteslash.apk
+      - uses: actions/upload-artifact@v4
+        with: { name: Byteslash-apk, path: Byteslash.apk }
+      - name: Publish to the "android-latest" release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-latest
+          name: Byteslash Android app (latest)
+          body: Download Byteslash.apk and install it on your phone. It opens the live app, so you do not need a new APK for normal updates.
+          files: Byteslash.apk
+          make_latest: false

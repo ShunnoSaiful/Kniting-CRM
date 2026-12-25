@@ -20,3 +20,8 @@ Tables are created automatically on start. The free Render plan sleeps when idle
 
 ## Before others use it
 Open Settings and enter the real company details and mail settings; create the users and their ticks; change the Admin password.
+
+## Android app (APK)
+`mobile/` is a Capacitor shell that opens the live Render site, so every deploy appears in the app without a new install.
+GitHub builds the APK (Actions -> "Android APK" -> Run workflow, or any push touching `mobile/`) and publishes `Byteslash.apk`
+under Releases -> "android-latest". Rebuild only to change the icon, name or site address (`mobile/capacitor.config.json`).

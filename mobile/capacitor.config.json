@@ -1,0 +1,14 @@
+{
+  "appId": "com.byteslash.app",
+  "appName": "Byteslash",
+  "webDir": "www",
+  "server": {
+    "url": "https://kniting-crm-po8o.onrender.com",
+    "cleartext": false,
+    "allowNavigation": ["kniting-crm-po8o.onrender.com"]
+  },
+  "android": { "allowMixedContent": false },
+  "plugins": {
+    "SplashScreen": { "launchShowDuration": 800, "backgroundColor": "#ffffff" }
+  }
+}

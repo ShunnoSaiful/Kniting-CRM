@@ -102,7 +102,7 @@ function createApp() {
   app.get('/manifest.webmanifest', wrap(async (req, res) => {
     const c = await settings.getCompany();
     const logo = logoParts(c.company_app_logo) || logoParts(c.company_logo);
-    const name = c.company_app_name || c.company_short_name || 'BackslashERP';
+    const name = c.company_app_name || c.company_short_name || 'Byteslash';
     const icons = logo
       ? [192, 512].map((n) => ({ src: '/app-icon', sizes: `${n}x${n}`, type: logo.type, purpose: 'any' }))
       : [...[192, 512].map((n) => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' })), { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }];
