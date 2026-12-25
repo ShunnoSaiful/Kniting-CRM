@@ -928,3 +928,17 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 }
 @media print { * { animation: none !important; transition: none !important; } }
 .login-logo { display: block; max-width: 160px; max-height: 64px; margin: 0 auto 14px; object-fit: contain; }
+
+/* Document tables always fill their box (phone rules turn tables into shrink-to-fit blocks) */
+.doc table, .sheet table, .printable table, .paper table { display: table !important; width: 100% !important; overflow: visible !important; white-space: normal !important; table-layout: auto; }
+.doc table thead, .sheet table thead, .printable table thead, .paper table thead { display: table-header-group !important; }
+.doc table tbody, .sheet table tbody, .printable table tbody, .paper table tbody { display: table-row-group !important; }
+.doc table tfoot, .sheet table tfoot, .printable table tfoot, .paper table tfoot { display: table-footer-group !important; }
+.doc table tr, .sheet table tr, .printable table tr, .paper table tr { display: table-row !important; }
+.doc table th, .doc table td, .sheet table th, .sheet table td, .printable table th, .printable table td, .paper table th, .paper table td { display: table-cell !important; }
+.doc table, .sheet table, .printable table, .paper table { border-collapse: collapse !important; border-spacing: 0 !important; }
+.doc .mr-cols > div { min-width: 0; }
+.doc .mr-cols table { table-layout: fixed !important; }
+.doc .mr-cols th, .doc .mr-cols td { overflow-wrap: anywhere; }
+.doc .mr-cols td.num, .doc .mr-cols th.num { white-space: nowrap !important; }
+.doc .mr-cols th, .doc .mr-cols td { padding-left: 3px !important; padding-right: 3px !important; font-size: 9.5px !important; }
