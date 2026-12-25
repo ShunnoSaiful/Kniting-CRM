@@ -8,7 +8,7 @@ import { applyTheme } from '../lib/theme.js';
 const LAYOUTS = ['default', 'mini', 'boxed', 'rtl'];
 const TOPBARS = [['white', '#ffffff'], ['dark', '#16202a'], ['accent', 'var(--accent)'], ['grey', '#e9edf2']];
 const SIDEBARS = [['light', '#ffffff'], ['dark', '#16213a'], ['accent', 'var(--accent)'], ['slate', '#394155'], ['deep', '#0a3a6b']];
-const ACCENTS = ['#0b6b5d', '#3b5bdb', '#6d3fc0', '#e83e8c', '#f97316', '#1f9d6b', '#dc2626'];
+const ACCENTS = ['#0b6fdc', '#3b5bdb', '#6d3fc0', '#e83e8c', '#f97316', '#1f9d6b', '#dc2626'];
 
 // A thumbnail of each layout.
 function Thumb({ kind }) {

@@ -33,7 +33,7 @@ export function applyTheme(co = {}) {
   const set = (k, v) => (v ? r.setProperty(k, v) : r.removeProperty(k));
   const c = HEX.test(co.company_theme_color || '') ? co.company_theme_color : '';
   set('--accent', c);
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', c || '#0b6b5d');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', c || '#0b6fdc');
   set('--mantine-color-brand-filled', c);
   set('--mantine-primary-color-filled', c);
   const hover = c ? `color-mix(in srgb, ${c} 85%, #000)` : '';

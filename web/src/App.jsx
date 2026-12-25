@@ -90,8 +90,10 @@ export default function App() {
   const [appName, setAppName] = useState(() => getBrand().company_app_name || '');
   const [showName, setShowName] = useState(() => getBrand().company_app_show_name !== '0');
   const { setColorScheme } = useMantineColorScheme();
-  const [dark, setDark] = useState(() => { try { const v = localStorage.getItem('theme'); return v ? v === 'dark' : window.matchMedia('(prefers-color-scheme: dark)').matches; } catch { return false; } });
-  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; setColorScheme(dark ? 'dark' : 'light'); try { localStorage.setItem('theme', dark ? 'dark' : 'light'); } catch { /* private mode */ } }, [dark]);
+  // Light by default (not the phone's setting); dark only when the user chooses it.
+  const [dark, setDarkState] = useState(() => { try { return localStorage.getItem('themeChoice') === 'dark'; } catch { return false; } });
+  const setDark = (v) => { const on = typeof v === 'function' ? v(dark) : v; setDarkState(on); try { localStorage.setItem('themeChoice', on ? 'dark' : 'light'); } catch { /* private mode */ } };
+  useEffect(() => { document.documentElement.dataset.theme = dark ? 'dark' : 'light'; setColorScheme(dark ? 'dark' : 'light'); }, [dark]);
 
   useEffect(() => {
     if (!getToken()) return setReady(true);

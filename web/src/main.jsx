@@ -18,7 +18,7 @@ import '@mantine/dates/styles.layer.css';
 const theme = createTheme({
   primaryColor: 'brand',
   primaryShade: 7,
-  colors: { brand: ['#e5f2ef', '#c6e4de', '#9fd0c6', '#72b9ac', '#47a090', '#23897a', '#0f7868', '#0b6b5d', '#095a4e', '#064238'] },
+  colors: { brand: ['#e6f1fd', '#cde3fa', '#9cc8f5', '#6aacf0', '#3c93ea', '#1d80e4', '#0b6fdc', '#0b6fdc', '#0a58b0', '#073f80'] },
   fontFamily: '"Noto Sans", "Noto Sans Bengali", system-ui, sans-serif',
   defaultRadius: 'md',
 });

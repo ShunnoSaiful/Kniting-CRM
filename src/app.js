@@ -106,7 +106,7 @@ function createApp() {
     const icons = logo
       ? [192, 512].map((n) => ({ src: '/app-icon', sizes: `${n}x${n}`, type: logo.type, purpose: 'any' }))
       : [...[192, 512].map((n) => ({ src: `/icon-${n}.png`, sizes: `${n}x${n}`, type: 'image/png', purpose: 'any' })), { src: '/icon-maskable-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }];
-    res.type('application/manifest+json').json({ name, short_name: name.slice(0, 12), start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: c.company_theme_color || '#0b6b5d', icons });
+    res.type('application/manifest+json').json({ name, short_name: name.slice(0, 12), start_url: '/', scope: '/', display: 'standalone', background_color: '#ffffff', theme_color: c.company_theme_color || '#0b6fdc', icons });
   }));
   app.get('/app-icon', wrap(async (req, res) => {
     const c = await settings.getCompany();
