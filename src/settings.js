@@ -54,7 +54,7 @@ async function update(user, body) {
   }
   if (changes.company_theme_font && !['noto', 'noto_bn', 'system', 'serif', 'mono'].includes(changes.company_theme_font)) throw err('unknown font');
   if (changes.company_theme_font_size && !(/^\d{2}$/.test(changes.company_theme_font_size) && Number(changes.company_theme_font_size) >= 12 && Number(changes.company_theme_font_size) <= 20)) throw err('font size must be between 12 and 20');
-  for (const [k, lo, hi] of [['company_ui_side_w', 200, 340], ['company_ui_table_pad', 3, 26], ['company_ui_table_font', 11, 20], ['company_ui_table_colw', 60, 260]]) {
+  for (const [k, lo, hi] of [['company_ui_side_w', 200, 340], ['company_ui_table_pad', 3, 26], ['company_ui_table_font', 11, 20], ['company_ui_table_colw', 0, 200]]) {
     if (changes[k] && !(/^\d{1,3}$/.test(changes[k]) && Number(changes[k]) >= lo && Number(changes[k]) <= hi)) throw err(`${k.replace('company_ui_', '').replace('_', ' ')} must be between ${lo} and ${hi}`);
   }
   if (changes.company_ui_actions && !['icons', 'menu'].includes(changes.company_ui_actions)) throw err('unknown action button style');

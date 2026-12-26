@@ -108,7 +108,7 @@ export default function ThemeCustomizer({ dark, setDark }) {
             <Size label={t('cuSideW')} value={co.company_ui_side_w} def={248} min={200} max={340} onLive={(v) => applyTheme({ ...co, company_ui_side_w: v })} onSave={(v) => save({ company_ui_side_w: v === '248' ? '' : v })} />
             <Size label={t('cuTablePad')} value={co.company_ui_table_pad} def={12} min={3} max={26} onLive={(v) => applyTheme({ ...co, company_ui_table_pad: v })} onSave={(v) => save({ company_ui_table_pad: v === '12' ? '' : v })} />
             <Size label={t('cuTableFont')} value={co.company_ui_table_font} def={14} min={11} max={20} onLive={(v) => applyTheme({ ...co, company_ui_table_font: v })} onSave={(v) => save({ company_ui_table_font: v === '14' ? '' : v })} />
-            <Size label={t('cuColW')} value={co.company_ui_table_colw} def={100} min={60} max={260} onLive={(v) => applyTheme({ ...co, company_ui_table_colw: v })} onSave={(v) => save({ company_ui_table_colw: v })} />
+            <Size label={t('cuColW')} value={co.company_ui_table_colw} def={0} min={0} max={200} onLive={(v) => applyTheme({ ...co, company_ui_table_colw: v === '0' ? '' : v })} onSave={(v) => save({ company_ui_table_colw: v === '0' ? '' : v })} />
             <div className="size-row">
               <label><span>{t('cuActions')}</span></label>
               <div className="mode-row">

@@ -31,7 +31,7 @@ export function applyLayout(co = {}) {
   if (HEX.test(sb)) { root.dataset.sidebar = 'custom'; for (const [k, v] of Object.entries(vars)) r.setProperty(k, v); } else { root.dataset.sidebar = sb; for (const k of Object.keys(vars)) r.removeProperty(k); }
   setActionStyle(co.company_ui_actions === 'menu' ? 'menu' : 'icons');
   const num = (v, lo, hi) => { const n = Number(v); return n >= lo && n <= hi ? n : 0; };
-  const sw = num(co.company_ui_side_w, 200, 340), tp = num(co.company_ui_table_pad, 3, 26), tf = num(co.company_ui_table_font, 11, 20), cw = num(co.company_ui_table_colw, 60, 260);
+  const sw = num(co.company_ui_side_w, 200, 340), tp = num(co.company_ui_table_pad, 3, 26), tf = num(co.company_ui_table_font, 11, 20), cw = num(co.company_ui_table_colw, 1, 200);
   for (const [attr, v, prop, unit] of [['sidew', sw, '--side-w', 'px'], ['dtpad', tp, '--dt-pad', 'px'], ['dtfont', tf, '--dt-font', 'px'], ['dtcolw', cw, '--dt-colw', 'px']]) {
     if (v) { root.dataset[attr] = '1'; r.setProperty(prop, `${v}${unit}`); } else { delete root.dataset[attr]; r.removeProperty(prop); }
   }
