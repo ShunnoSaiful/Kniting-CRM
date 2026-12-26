@@ -1029,3 +1029,11 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 .size-row { margin: 6px 0 10px; }
 .size-row label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
 .size-row input[type=range] { width: 100%; accent-color: var(--accent); padding: 0; height: 24px; border: 0; background: none; box-shadow: none; }
+.flag { flex: none; border-radius: 2px !important; box-shadow: 0 0 0 1px rgba(0,0,0,.12); vertical-align: middle; }
+.drop-menu button .flag { margin-right: 8px; }
+.drop-btn .flag { margin-right: 2px; }
+.login .link .flag { margin-right: 4px; }
+/* Default sidebar is white */
+:root:not([data-sidebar]) .sidebar, :root[data-sidebar=light] .sidebar { --sb-bg: #ffffff; }
+:root[data-theme=dark][data-sidebar=light] .sidebar { --sb-bg: var(--panel); }
+:root[data-dtcolw] .dt table th:not(.sel):not(.actions-h), :root[data-dtcolw] .dt table td:not(.sel):not(.actions) { min-width: var(--dt-colw); }

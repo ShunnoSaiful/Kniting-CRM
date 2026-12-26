@@ -1,3 +1,4 @@
+import { useSyncExternalStore } from 'react';
 // Applies the Admin's colour, font, font size and font colour to the whole app (empty = built-in look).
 const FONTS = {
   noto: '"Noto Sans", "Noto Sans Bengali", system-ui, sans-serif',
@@ -13,6 +14,12 @@ const HEX = /^#[0-9a-fA-F]{6}$/;
 const lum = (h) => { const n = parseInt(h.slice(1), 16); const f = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(n >> 16) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255); };
 const darkish = (h) => lum(h) < 0.4;
 
+// How row actions are drawn in data tables: 'icons' (buttons in the row) or 'menu' (one ⋯ button per row).
+let actionStyle = 'icons';
+const actionListeners = new Set();
+function setActionStyle(v) { if (v !== actionStyle) { actionStyle = v; actionListeners.forEach((f) => f()); } }
+export const useActionStyle = () => useSyncExternalStore((f) => { actionListeners.add(f); return () => actionListeners.delete(f); }, () => actionStyle);
+
 // Layout, top bar and sidebar chosen by the Admin in the Theme Customizer (kept for everybody).
 export function applyLayout(co = {}) {
   const root = document.documentElement, r = root.style;
@@ -22,12 +29,13 @@ export function applyLayout(co = {}) {
   if (HEX.test(tb)) { root.dataset.topbar = 'custom'; r.setProperty('--tb-bg', tb); r.setProperty('--tb-ink', darkish(tb) ? '#fff' : '#16202a'); } else { root.dataset.topbar = tb; r.removeProperty('--tb-bg'); r.removeProperty('--tb-ink'); }
   const vars = { '--cs-bg': sb, '--cs-line': `color-mix(in srgb, ${sb} 80%, ${darkish(sb) ? '#fff' : '#000'})`, '--cs-ink': darkish(sb) ? '#f1f4f9' : '#16202a', '--cs-muted': darkish(sb) ? 'rgba(255,255,255,.72)' : '#5b6672', '--cs-hover': darkish(sb) ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.06)', '--cs-active-bg': darkish(sb) ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.09)', '--cs-active-ink': darkish(sb) ? '#fff' : '#16202a' };
   if (HEX.test(sb)) { root.dataset.sidebar = 'custom'; for (const [k, v] of Object.entries(vars)) r.setProperty(k, v); } else { root.dataset.sidebar = sb; for (const k of Object.keys(vars)) r.removeProperty(k); }
+  setActionStyle(co.company_ui_actions === 'menu' ? 'menu' : 'icons');
   const num = (v, lo, hi) => { const n = Number(v); return n >= lo && n <= hi ? n : 0; };
-  const sw = num(co.company_ui_side_w, 200, 340), tp = num(co.company_ui_table_pad, 3, 26), tf = num(co.company_ui_table_font, 11, 20);
-  for (const [attr, v, prop, unit] of [['sidew', sw, '--side-w', 'px'], ['dtpad', tp, '--dt-pad', 'px'], ['dtfont', tf, '--dt-font', 'px']]) {
+  const sw = num(co.company_ui_side_w, 200, 340), tp = num(co.company_ui_table_pad, 3, 26), tf = num(co.company_ui_table_font, 11, 20), cw = num(co.company_ui_table_colw, 60, 260);
+  for (const [attr, v, prop, unit] of [['sidew', sw, '--side-w', 'px'], ['dtpad', tp, '--dt-pad', 'px'], ['dtfont', tf, '--dt-font', 'px'], ['dtcolw', cw, '--dt-colw', 'px']]) {
     if (v) { root.dataset[attr] = '1'; r.setProperty(prop, `${v}${unit}`); } else { delete root.dataset[attr]; r.removeProperty(prop); }
   }
-  try { localStorage.setItem('ui:co', JSON.stringify({ company_ui_layout: layout, company_ui_topbar: tb, company_ui_sidebar: sb, company_ui_side_w: co.company_ui_side_w || '', company_ui_table_pad: co.company_ui_table_pad || '', company_ui_table_font: co.company_ui_table_font || '' })); } catch { /* private mode */ }
+  try { localStorage.setItem('ui:co', JSON.stringify({ company_ui_layout: layout, company_ui_topbar: tb, company_ui_sidebar: sb, company_ui_side_w: co.company_ui_side_w || '', company_ui_table_pad: co.company_ui_table_pad || '', company_ui_table_font: co.company_ui_table_font || '', company_ui_table_colw: co.company_ui_table_colw || '', company_ui_actions: co.company_ui_actions || '' })); } catch { /* private mode */ }
 }
 export function applyCachedLayout() { try { applyLayout(JSON.parse(localStorage.getItem('ui:co') || '{}')); } catch { /* ignore */ } }
 

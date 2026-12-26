@@ -64,7 +64,7 @@ export default function ThemeCustomizer({ dark, setDark }) {
   const topbar = co.company_ui_topbar || 'white';
   const sidebar = co.company_ui_sidebar || 'light';
   const accent = HEXRE.test(co.company_theme_color || '') ? co.company_theme_color : '';
-  const reset = () => { save({ company_ui_layout: '', company_ui_topbar: '', company_ui_sidebar: '', company_theme_color: '', company_ui_side_w: '', company_ui_table_pad: '', company_ui_table_font: '' }); setDark(false); };
+  const reset = () => { save({ company_ui_layout: '', company_ui_topbar: '', company_ui_sidebar: '', company_theme_color: '', company_ui_side_w: '', company_ui_table_pad: '', company_ui_table_font: '', company_ui_table_colw: '', company_ui_actions: '' }); setDark(false); };
   const sw = (on, color, label, onClick) => (
     <button key={label} type="button" className={`sw${on ? ' on' : ''}`} style={{ background: color }} title={label} aria-label={label} aria-pressed={on} onClick={onClick}>{on && <Icon name="check" size={14} />}</button>
   );
@@ -108,6 +108,14 @@ export default function ThemeCustomizer({ dark, setDark }) {
             <Size label={t('cuSideW')} value={co.company_ui_side_w} def={248} min={200} max={340} onLive={(v) => applyTheme({ ...co, company_ui_side_w: v })} onSave={(v) => save({ company_ui_side_w: v === '248' ? '' : v })} />
             <Size label={t('cuTablePad')} value={co.company_ui_table_pad} def={12} min={3} max={26} onLive={(v) => applyTheme({ ...co, company_ui_table_pad: v })} onSave={(v) => save({ company_ui_table_pad: v === '12' ? '' : v })} />
             <Size label={t('cuTableFont')} value={co.company_ui_table_font} def={14} min={11} max={20} onLive={(v) => applyTheme({ ...co, company_ui_table_font: v })} onSave={(v) => save({ company_ui_table_font: v === '14' ? '' : v })} />
+            <Size label={t('cuColW')} value={co.company_ui_table_colw} def={100} min={60} max={260} onLive={(v) => applyTheme({ ...co, company_ui_table_colw: v })} onSave={(v) => save({ company_ui_table_colw: v })} />
+            <div className="size-row">
+              <label><span>{t('cuActions')}</span></label>
+              <div className="mode-row">
+                <button type="button" className={(co.company_ui_actions || 'icons') === 'icons' ? 'on' : ''} onClick={() => save({ company_ui_actions: '' })}>{t('cuActIcons')}</button>
+                <button type="button" className={co.company_ui_actions === 'menu' ? 'on' : ''} onClick={() => save({ company_ui_actions: 'menu' })}>{t('cuActMenu')}</button>
+              </div>
+            </div>
           </section>
           <section><h4>{t('cuColors')}</h4><div className="sw-row">{ACCENTS.map((c, i) => sw((accent || ACCENTS[0]) === c, c, c, () => save({ company_theme_color: i === 0 ? '' : c })))}{any(ACCENTS.includes(accent) ? '' : accent, (c) => save({ company_theme_color: c }), t('cuAnyColor'))}</div></section>
           <button type="button" className="secondary cust-reset" onClick={reset}>{t('cuReset')}</button>

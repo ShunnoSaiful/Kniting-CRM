@@ -117,7 +117,7 @@ function createApp() {
   // Public branding (colours, layout, app logo/name) so the look is right before sign-in and on first paint.
   app.get('/api/branding', wrap(async (req, res) => {
     const c = await settings.getCompany();
-    const keys = ['company_theme_color', 'company_theme_font_color', 'company_theme_font', 'company_theme_font_size', 'company_ui_layout', 'company_ui_topbar', 'company_ui_sidebar', 'company_ui_side_w', 'company_ui_table_pad', 'company_ui_table_font', 'company_app_logo', 'company_app_name', 'company_app_show_name'];
+    const keys = ['company_theme_color', 'company_theme_font_color', 'company_theme_font', 'company_theme_font_size', 'company_ui_layout', 'company_ui_topbar', 'company_ui_sidebar', 'company_ui_side_w', 'company_ui_table_pad', 'company_ui_table_font', 'company_ui_table_colw', 'company_ui_actions', 'company_app_logo', 'company_app_name', 'company_app_show_name'];
     res.set('Cache-Control', 'no-cache').json(Object.fromEntries(keys.map((k) => [k, c[k] || ''])));
   }));
   app.get('/api/company', authenticate, wrap(async (req, res) => res.json(await settings.getCompany())));

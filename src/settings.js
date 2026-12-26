@@ -3,7 +3,7 @@ const { writeAudit } = require('./audit');
 
 // Settings the Admin can change. 'secret' keys are never sent back to the browser.
 const KEYS = {
-  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {}, company_app_logo: {}, company_app_name: {}, company_app_show_name: {}, company_theme_color: {}, company_theme_font: {}, company_theme_font_size: {}, company_theme_font_color: {}, company_ui_layout: {}, company_ui_topbar: {}, company_ui_sidebar: {}, company_ui_side_w: {}, company_ui_table_pad: {}, company_ui_table_font: {},
+  company_name: {}, company_name_bn: {}, company_short_name: {}, company_address: {}, company_address_bn: {}, company_phone: {}, company_tagline: {}, company_email: {}, company_bank_name: {}, company_bank_branch: {}, company_bank_account: {}, company_logo: {}, company_app_logo: {}, company_app_name: {}, company_app_show_name: {}, company_theme_color: {}, company_theme_font: {}, company_theme_font_size: {}, company_theme_font_color: {}, company_ui_layout: {}, company_ui_topbar: {}, company_ui_sidebar: {}, company_ui_side_w: {}, company_ui_table_pad: {}, company_ui_table_font: {}, company_ui_table_colw: {}, company_ui_actions: {},
   smtp_host: {}, smtp_port: {}, smtp_secure: {}, smtp_user: {}, smtp_pass: { secret: true }, mail_from: {},
 };
 
@@ -54,9 +54,10 @@ async function update(user, body) {
   }
   if (changes.company_theme_font && !['noto', 'noto_bn', 'system', 'serif', 'mono'].includes(changes.company_theme_font)) throw err('unknown font');
   if (changes.company_theme_font_size && !(/^\d{2}$/.test(changes.company_theme_font_size) && Number(changes.company_theme_font_size) >= 12 && Number(changes.company_theme_font_size) <= 20)) throw err('font size must be between 12 and 20');
-  for (const [k, lo, hi] of [['company_ui_side_w', 200, 340], ['company_ui_table_pad', 3, 26], ['company_ui_table_font', 11, 20]]) {
+  for (const [k, lo, hi] of [['company_ui_side_w', 200, 340], ['company_ui_table_pad', 3, 26], ['company_ui_table_font', 11, 20], ['company_ui_table_colw', 60, 260]]) {
     if (changes[k] && !(/^\d{1,3}$/.test(changes[k]) && Number(changes[k]) >= lo && Number(changes[k]) <= hi)) throw err(`${k.replace('company_ui_', '').replace('_', ' ')} must be between ${lo} and ${hi}`);
   }
+  if (changes.company_ui_actions && !['icons', 'menu'].includes(changes.company_ui_actions)) throw err('unknown action button style');
   if (changes.smtp_port && !/^\d{1,5}$/.test(changes.smtp_port)) throw err('port must be a number');
   if (changes.mail_from && !/^[^\s@]+@[^\s@]+$|^.+<[^\s@]+@[^\s@]+>$/.test(changes.mail_from)) throw err('sender address is not valid');
   await tx(async (c) => {

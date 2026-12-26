@@ -7,6 +7,7 @@ import { Inp, DateField } from './Inputs.jsx';
 import { Children, cloneElement, isValidElement } from 'react';
 import { useMediaQuery } from '@mantine/hooks';
 import { useI18n } from '../i18n.jsx';
+import { useActionStyle } from '../lib/theme.js';
 import { queryClient } from '../queryClient.js';
 
 // Party columns show the first name only (search, filter and sort still use the full name).
@@ -76,6 +77,7 @@ function Pop({ button, children, cls = '', align = 'left' }) {
 export default function DataTable({ columns, rows, rowActions, empty, rowClass, pageSize = 25, quick, id: tableId }) {
   const { t } = useI18n();
   const phone = useMediaQuery('(max-width: 760px)');
+  const actionStyle = useActionStyle();
   const partyLabel = t('party');
   const allCols = columns.filter(Boolean);
   const latest = useRef(allCols);
@@ -248,13 +250,13 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
           </div>
           <button type="button" className="secondary" onClick={clearAll}>{t('tbClear')}</button>
         </Pop>
+        {sortPop}
         <Pop cls="dt-cols" button={(open, toggle) => <button type="button" className="t-text" onClick={toggle}><Icon name="columns" size={15} />{t('tbColumns')}<Icon name="chevron" size={12} /></button>}>
           <div className="dt-menu-h">{t('tbColumns')}</div>
           {table.getAllLeafColumns().map((c) => (
             <label key={c.id} className="chk"><input type="checkbox" checked={c.getIsVisible()} onChange={c.getToggleVisibilityHandler()} />{label(c)}</label>
           ))}
         </Pop>
-        {phone && sortPop}
         <span className="grow" />
         <div className="dt-seg" role="group" aria-label={t('tbDensity')}>
           {DENSITY.map((d, n) => <button key={d} type="button" className={density === d ? 'on' : ''} title={t(`tbD_${d}`)} aria-label={t(`tbD_${d}`)} aria-pressed={density === d} onClick={() => setDens(d)}><i className={`dens dens-${n}`} /></button>)}
@@ -263,14 +265,13 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
         <button type="button" className="t-csv" title={t('tbFullscreen')} aria-label={t('tbFullscreen')} onClick={() => setFull(!full)}><Icon name={full ? 'shrink' : 'expand'} size={16} /></button>
       </div>
 
-      {(quick?.length > 0 || sorting.length >= 0) && (
+      {quick?.length > 0 && (
         <div className="dt-quick no-print">
           {quick?.length > 0 && <span className="dt-quick-l">{t('tbQuick')}</span>}
           {quick?.length > 0 && [{ key: 'all', label: t('tbAll') }, ...quick].map((q, i) => (
             <button key={q.key} type="button" className={`chip${quickKey === q.key ? ' on' : ''}`} onClick={() => { setQuickKey(q.key); goto(0); }}>{q.label}<b>{i === 0 ? rows.length : quickCounts[i - 1]}</b></button>
           ))}
           <span className="grow" />
-          {!phone && sortPop}
         </div>
       )}
 
@@ -313,7 +314,7 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
             {pageRows.map((row) => {
               const r = row.original;
               const acts = rowActs(r);
-              const inline = acts.length > 0 && acts.length <= 5;
+              const inline = acts.length > 0 && acts.length <= 5 && actionStyle !== 'menu';
               return (
                 <tr key={row.id} className={`${rowClass ? rowClass(r) || '' : ''}${row.getIsSelected() ? ' picked' : ''}`}>
                   <td className="sel no-print" data-label=""><input type="checkbox" aria-label={t('tbSelectRow')} checked={row.getIsSelected()} onChange={row.getToggleSelectedHandler()} /></td>

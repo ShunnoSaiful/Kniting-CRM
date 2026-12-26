@@ -24,6 +24,7 @@ import Store from './pages/Store.jsx';
 import Home from './pages/Home.jsx';
 import WastagePage from './pages/WastagePage.jsx';
 import Production from './pages/Production.jsx';
+import Flag from './components/Flag.jsx';
 import Icon from './components/Icon.jsx';
 import { RecordPage, DocFiles, LcPage } from './pages/Doc.jsx';
 import { BankPage, CreditPage } from './pages/Finance2.jsx';
@@ -164,9 +165,9 @@ export default function App() {
           <button className="menu-btn" aria-label="Menu" onClick={() => (window.innerWidth <= 900 ? setMenuOpen(true) : setCollapsed(!collapsed))}><Icon name="menu" size={22} /></button>
           <span className="topbar-path" />
           <span className="grow" />
-          <Drop button={<><Icon name="globe" size={16} />{lang === 'bn' ? 'বাংলা' : 'English'}<Icon name="chevron" size={12} /></>}>
-            <button type="button" className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}>English</button>
-            <button type="button" className={lang === 'bn' ? 'on' : ''} onClick={() => setLang('bn')}>বাংলা</button>
+          <Drop button={<><Flag code={lang} size={14} />{lang === 'bn' ? 'বাংলা' : 'English'}<Icon name="chevron" size={12} /></>}>
+            <button type="button" className={lang === 'en' ? 'on' : ''} onClick={() => setLang('en')}><Flag code="en" size={14} />English</button>
+            <button type="button" className={lang === 'bn' ? 'on' : ''} onClick={() => setLang('bn')}><Flag code="bn" size={14} />বাংলা</button>
           </Drop>
           <button type="button" className="menu-btn" title={dark ? t('tbLight') : t('tbDark')} aria-label={dark ? t('tbLight') : t('tbDark')} onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} size={20} /></button>
           <Drop cls="notif" button={<><Icon name="bell" size={20} />{waiting > 0 && <i>{waiting > 99 ? '99+' : waiting}</i>}</>} iconBtn>

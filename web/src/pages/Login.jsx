@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, setToken } from '../api.js';
 import { useI18n } from '../i18n.jsx';
+import Flag from '../components/Flag.jsx';
 import { Inp } from '../components/Inputs.jsx';
 import { getBrand } from '../lib/theme.js';
 import { LoginSchema, check } from '../schemas.js';
@@ -74,7 +75,7 @@ export default function Login({ onSignedIn }) {
         <button type="submit">{t('signIn')}</button>
         <Link to="/forgot" className="link" style={{ display: 'block', margin: '8px 0' }}>{t('forgot')}</Link>
         {last && <button type="button" className="link" onClick={another}>{lang === 'bn' ? 'অন্য অ্যাকাউন্টে লগইন' : 'Use another account'}</button>}
-        <button type="button" className="link" onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}>{t('language')}</button>
+        <button type="button" className="link" onClick={() => setLang(lang === 'bn' ? 'en' : 'bn')}><Flag code={lang === 'bn' ? 'en' : 'bn'} size={13} /> {lang === 'bn' ? 'English' : 'বাংলা'}</button>
       </form>
     </div>
   );
