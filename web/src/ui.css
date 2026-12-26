@@ -1037,3 +1037,29 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 :root:not([data-sidebar]) .sidebar, :root[data-sidebar=light] .sidebar { --sb-bg: #ffffff; }
 :root[data-theme=dark][data-sidebar=light] .sidebar { --sb-bg: var(--panel); }
 :root[data-dtcolw] .dt table th:not(.sel):not(.actions-h), :root[data-dtcolw] .dt table td:not(.sel):not(.actions) { min-width: var(--dt-colw); }
+/* Dropdown menu items (language, profile): plain rows with a gap, the current one tinted */
+.drop-menu { display: flex; flex-direction: column; gap: 4px; padding: 6px; }
+.drop-menu button, .drop-menu a { display: flex; align-items: center; gap: 8px; width: 100%; height: 38px; padding: 0 12px; background: transparent !important; color: var(--ink) !important; border: 0 !important; box-shadow: none !important; transform: none !important; font-weight: 500; text-align: left; justify-content: flex-start; }
+.drop-menu button:hover:not(:disabled), .drop-menu a:hover { background: var(--accent-soft) !important; color: var(--accent) !important; }
+.drop-menu button.on { background: var(--accent-soft) !important; color: var(--accent) !important; font-weight: 700; }
+.drop-menu button.out { color: var(--danger) !important; }
+.drop-menu button .flag { margin: 0; }
+
+/* Data tables: minimum gap between columns so every column fits on screen */
+@media screen and (min-width: 761px) {
+  .dt table th, .dt table td, .page-body > section > table th, .page-body > section > table td { padding-left: 7px; padding-right: 7px; }
+  .dt table th.sel, .dt table td.sel { padding-left: 8px; padding-right: 2px; width: 34px; }
+  .dt table { table-layout: auto; }
+  .dt .row-acts { gap: 3px; }
+  .dt .row-acts button { width: 28px; height: 28px; }
+  .dt thead th .sort-ar { margin-left: 2px; }
+  .dt tbody td, .dt thead th { overflow-wrap: anywhere; }
+  .dt thead th { white-space: normal; }
+}
+
+/* Wider data tables: use the whole width of the screen */
+@media screen and (min-width: 761px) {
+  .content { max-width: none; padding-left: 14px; padding-right: 14px; }
+  .dt { padding: 12px 10px 10px; }
+  .dt-scroll { margin: 0 -10px; padding: 0 10px; }
+}
