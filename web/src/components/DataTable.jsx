@@ -74,6 +74,29 @@ function Pop({ button, children, cls = '', align = 'left' }) {
 // rowActions(row) returns the buttons for the Actions column (View, Edit, Delete, Print).
 // quick: [{ key, label, test(row) }] adds "All 77 | Active 27 ..." chips with counts above the table.
 // Built on TanStack Table: sorting, per-column filter, column chooser, selection and paging come from it.
+// The action cell used by other tables (Bill): icon buttons in the row, or one ⋮ menu, as the admin chose.
+export function RowActions({ children }) {
+  const { t } = useI18n();
+  const actionStyle = useActionStyle();
+  const [menu, setMenu] = useState(null);
+  useEffect(() => {
+    if (!menu) return undefined;
+    const off = (e) => { if (!e.target.closest?.('.kebab-menu, .kebab')) setMenu(null); };
+    const close = () => setMenu(null);
+    document.addEventListener('mousedown', off); window.addEventListener('scroll', close, true); window.addEventListener('resize', close);
+    return () => { document.removeEventListener('mousedown', off); window.removeEventListener('scroll', close, true); window.removeEventListener('resize', close); };
+  }, [menu]);
+  const acts = Children.toArray(withIcons(children)).filter(Boolean);
+  if (!acts.length) return null;
+  if (acts.length <= 5 && actionStyle !== 'menu') return <div className="row-acts">{acts}</div>;
+  return (
+    <>
+      <button type="button" className="kebab" aria-label={t('actions')} onClick={(e) => { const b = e.currentTarget.getBoundingClientRect(); setMenu(menu ? null : { x: Math.max(8, Math.min(window.innerWidth - 176, b.right - 168)), y: b.bottom + 4 }); }}>⋮</button>
+      {menu && <div className="kebab-menu" style={{ left: menu.x, top: menu.y }} onClick={() => setMenu(null)}>{acts}</div>}
+    </>
+  );
+}
+
 export default function DataTable({ columns, rows, rowActions, empty, rowClass, pageSize = 25, quick, id: tableId }) {
   const { t } = useI18n();
   const phone = useMediaQuery('(max-width: 760px)');

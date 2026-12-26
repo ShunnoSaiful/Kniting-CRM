@@ -170,6 +170,7 @@ export default function App() {
             <button type="button" className={lang === 'bn' ? 'on' : ''} onClick={() => setLang('bn')}><Flag code="bn" size={14} />বাংলা</button>
           </Drop>
           <button type="button" className="menu-btn" title={dark ? t('tbLight') : t('tbDark')} aria-label={dark ? t('tbLight') : t('tbDark')} onClick={() => setDark(!dark)}><Icon name={dark ? 'sun' : 'moon'} size={20} /></button>
+          <span id="cust-slot" className="cust-slot" />
           <Drop cls="notif" button={<><Icon name="bell" size={20} />{waiting > 0 && <i>{waiting > 99 ? '99+' : waiting}</i>}</>} iconBtn>
             <div className="drop-name">{t('tbNotif')}</div>
             {pending.length ? pending.map((p) => <NavLink key={p.id} to={`/${p.kind}?open=${p.id}`}>{p.challan_no} — {p.party} <small>{t('needsApproval')}</small></NavLink>) : <div className="none">{t('tbNoNotif')}</div>}

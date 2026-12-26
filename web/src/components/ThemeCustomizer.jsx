@@ -46,6 +46,8 @@ const HEXRE = /^#[0-9a-fA-F]{6}$/;
 export default function ThemeCustomizer({ dark, setDark }) {
   const { t } = useI18n();
   const [open, setOpen] = useState(false);
+  const [slot, setSlot] = useState(null);
+  useEffect(() => { setSlot(document.getElementById('cust-slot')); }, []);
   const [co, setCo] = useState({});
   const [err, setErr] = useState('');
   useEffect(() => { api('GET', '/api/settings').then((s) => setCo(Object.fromEntries(Object.entries(s).filter(([k]) => k.startsWith('company_'))))).catch(() => {}); }, []);
@@ -77,7 +79,8 @@ export default function ThemeCustomizer({ dark, setDark }) {
   );
   return createPortal(
     <>
-      <button type="button" className="cust-fab no-print" aria-label={t('cuTitle')} title={t('cuTitle')} onClick={() => setOpen(true)}><Icon name="gear" size={20} /></button>
+      {slot ? createPortal(<button type="button" className="menu-btn no-print" aria-label={t('cuTitle')} title={t('cuTitle')} onClick={() => setOpen(true)}><Icon name="gear" size={20} /></button>, slot)
+        : <button type="button" className="cust-fab no-print" aria-label={t('cuTitle')} title={t('cuTitle')} onClick={() => setOpen(true)}><Icon name="gear" size={20} /></button>}
       {open && <div className="cust-scrim" onClick={() => setOpen(false)} />}
       <aside className={`cust${open ? ' open' : ''}`} aria-hidden={!open} aria-label={t('cuTitle')}>
         <header>

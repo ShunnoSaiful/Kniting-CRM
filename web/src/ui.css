@@ -1063,3 +1063,24 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
   .dt { padding: 12px 10px 10px; }
   .dt-scroll { margin: 0 -10px; padding: 0 10px; }
 }
+
+/* Bill (ledger) table: minimum gaps and tighter text so all 18 columns are visible */
+@media screen and (min-width: 761px) {
+  .wide-scroll .stat-table { width: 100%; table-layout: auto; }
+  .wide-scroll .stat-table th, .wide-scroll .stat-table td { padding: 8px 5px; font-size: 12.5px; }
+  .wide-scroll .stat-table th { white-space: normal; line-height: 1.25; vertical-align: bottom; }
+  .wide-scroll .stat-table td { white-space: nowrap; }
+  .wide-scroll .stat-table td:first-child, .wide-scroll .stat-table th:first-child { padding-left: 10px; }
+  .wide-scroll .stat-table td.num, .wide-scroll .stat-table th.num { padding-left: 4px; }
+  .wide-scroll .stat-table td:empty { padding-left: 0; padding-right: 0; }
+}
+@media screen and (min-width: 761px) {
+  .wide-scroll .stat-table th, .wide-scroll .stat-table td { padding-left: 3px; padding-right: 3px; font-size: 12px; }
+  .wide-scroll .stat-table td:first-child, .wide-scroll .stat-table th:first-child { padding-left: 8px; }
+}
+.wide-scroll .stat-table td.actions { white-space: nowrap; }
+.wide-scroll .stat-table .row-acts { display: flex; gap: 3px; justify-content: flex-end; }
+.wide-scroll .stat-table .row-acts button { width: 28px; height: 28px; padding: 0; }
+.wide-scroll .stat-table th.actions-h, .wide-scroll .stat-table td.actions { width: 1%; text-align: right; padding-right: 10px; }
+.wide-scroll .stat-table .row-acts { display: inline-flex; }
+.cust-slot { display: contents; }

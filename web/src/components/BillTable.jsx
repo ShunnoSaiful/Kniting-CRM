@@ -1,3 +1,4 @@
+import { RowActions } from './DataTable.jsx';
 import { PrintGate } from '../lib/perm.jsx';
 import HeadTabs from './HeadTabs.jsx';
 import { useCallback, useEffect, useState } from 'react';
@@ -68,7 +69,7 @@ export default function BillTable({ side, user }) {
           <thead><tr>
             <th>SL NO</th><th>{t('date')}</th><th>BILL NO</th><th>C. NO</th><th>Job ID</th><th>{t('buyer')}</th><th>{t('order')}</th><th>F/TYPE</th>
             <th className="num">{t('qtyKg')}</th><th className="num">{t('rate')}</th><th className="num">{t('amount')}</th>
-            <th>MONEY R. NO</th><th>{t('ldMethod')}</th><th className="num">{received ? 'RECEIVED' : 'PAID'}</th><th className="num">TDS</th><th className="num">{received ? 'Total RECEIVED' : 'Total PAID'}</th><th className="num">BALANCE</th><th />
+            <th>MONEY R. NO</th><th>{t('ldMethod')}</th><th className="num">{received ? 'RECEIVED' : 'PAID'}</th><th className="num">TDS</th><th className="num">{received ? 'Total RECEIVED' : 'Total PAID'}</th><th className="num">BALANCE</th><th className="actions-h">{t('actions')}</th>
           </tr></thead>
           <tbody>
             {rows && rows.map((r) => {
@@ -83,9 +84,12 @@ export default function BillTable({ side, user }) {
                     <td>{r.money_received_no}</td><td>{r.type === 'payment' ? t(METHOD[r.method]) : ''}</td><td className="num">{r.type === 'payment' ? money(r.received) : ''}</td><td className="num">{r.type === 'payment' && r.tds ? money(r.tds) : ''}</td><td className="num">{r.type === 'payment' ? money(r.total_received) : ''}</td>
                     <td className="num"><strong>{money(r.balance)}</strong></td>
                     <td className="actions">
-                      {r.type === 'bill' && <><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('view')}</button><PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id, print: true })}>{t('print')}</button></PrintGate></>}
-                      {r.type === 'bill' && user.is_admin && <button className="link danger" onClick={() => removeBill(r)}>{t('delete')}</button>}
-                      {r.type === 'payment' && user.is_admin && <button className="link danger" onClick={() => removePayment(r)}>{t('delete')}</button>}
+                      <RowActions>
+                        {r.type === 'bill' && <button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id })}>{t('view')}</button>}
+                        {r.type === 'bill' && <PrintGate><button className="link" onClick={() => setDialog({ type: 'view', id: r.bill_id, print: true })}>{t('print')}</button></PrintGate>}
+                        {r.type === 'bill' && user.is_admin && <button className="link danger" onClick={() => removeBill(r)}>{t('delete')}</button>}
+                        {r.type === 'payment' && user.is_admin && <button className="link danger" onClick={() => removePayment(r)}>{t('delete')}</button>}
+                      </RowActions>
                     </td>
                   </tr>
                 </>
