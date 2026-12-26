@@ -22,7 +22,12 @@ export function applyLayout(co = {}) {
   if (HEX.test(tb)) { root.dataset.topbar = 'custom'; r.setProperty('--tb-bg', tb); r.setProperty('--tb-ink', darkish(tb) ? '#fff' : '#16202a'); } else { root.dataset.topbar = tb; r.removeProperty('--tb-bg'); r.removeProperty('--tb-ink'); }
   const vars = { '--cs-bg': sb, '--cs-line': `color-mix(in srgb, ${sb} 80%, ${darkish(sb) ? '#fff' : '#000'})`, '--cs-ink': darkish(sb) ? '#f1f4f9' : '#16202a', '--cs-muted': darkish(sb) ? 'rgba(255,255,255,.72)' : '#5b6672', '--cs-hover': darkish(sb) ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.06)', '--cs-active-bg': darkish(sb) ? 'rgba(255,255,255,.18)' : 'rgba(0,0,0,.09)', '--cs-active-ink': darkish(sb) ? '#fff' : '#16202a' };
   if (HEX.test(sb)) { root.dataset.sidebar = 'custom'; for (const [k, v] of Object.entries(vars)) r.setProperty(k, v); } else { root.dataset.sidebar = sb; for (const k of Object.keys(vars)) r.removeProperty(k); }
-  try { localStorage.setItem('ui:co', JSON.stringify({ company_ui_layout: layout, company_ui_topbar: tb, company_ui_sidebar: sb })); } catch { /* private mode */ }
+  const num = (v, lo, hi) => { const n = Number(v); return n >= lo && n <= hi ? n : 0; };
+  const sw = num(co.company_ui_side_w, 200, 340), tp = num(co.company_ui_table_pad, 3, 26), tf = num(co.company_ui_table_font, 11, 20);
+  for (const [attr, v, prop, unit] of [['sidew', sw, '--side-w', 'px'], ['dtpad', tp, '--dt-pad', 'px'], ['dtfont', tf, '--dt-font', 'px']]) {
+    if (v) { root.dataset[attr] = '1'; r.setProperty(prop, `${v}${unit}`); } else { delete root.dataset[attr]; r.removeProperty(prop); }
+  }
+  try { localStorage.setItem('ui:co', JSON.stringify({ company_ui_layout: layout, company_ui_topbar: tb, company_ui_sidebar: sb, company_ui_side_w: co.company_ui_side_w || '', company_ui_table_pad: co.company_ui_table_pad || '', company_ui_table_font: co.company_ui_table_font || '' })); } catch { /* private mode */ }
 }
 export function applyCachedLayout() { try { applyLayout(JSON.parse(localStorage.getItem('ui:co') || '{}')); } catch { /* ignore */ } }
 

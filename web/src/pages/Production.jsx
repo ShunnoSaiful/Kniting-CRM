@@ -100,7 +100,10 @@ function JobPanel({ job, t }) {
 function EntryForm({ onClose, onSaved, defaultDate }) {
   const { t } = useI18n();
   const [machines, setMachines] = useState([]);
-  const [form, setForm] = useState({ entry_date: defaultDate, mc_no: '', shift: 'a', operator: '', roll: '', qty: '' });
+  const [form, setForm] = useState({ entry_date: defaultDate, mc_no: '' });
+  const [shifts, setShifts] = useState({ a: { operator: '', roll: '', qty: '' }, b: { operator: '', roll: '', qty: '' } });
+  const [saved, setSaved] = useState({}); // shifts already stored, so a retry does not add them twice
+  const setShift = (k, f) => (e) => { setWarn(''); setShifts({ ...shifts, [k]: { ...shifts[k], [f]: e.target.value } }); };
   const [job, setJob] = useState(null);
   const [balance, setBalance] = useState(null); // { old_job, left_on, yarn_lines, rows }
   const [error, setError] = useState('');
@@ -120,9 +123,16 @@ function EntryForm({ onClose, onSaved, defaultDate }) {
     ? `${t('mcDiaWarn1')} ${form.mc_no}: ${mineDia.map((d) => (d.gauge ? `${d.dia}x${d.gauge}` : d.dia)).join(', ')} — ${t('mcDiaWarn2')}: ${full.attributes.m_dia.join(', ')}.` : '';
   async function save(balanceRows, confirm) {
     if (!job) return setError(t('pickJob'));
+    const todo = ['a', 'b'].filter((k) => !saved[k] && shifts[k].qty !== '' && Number(shifts[k].qty) >= 0);
+    if (!todo.length && !Object.keys(saved).length) return setError(t('shiftQtyNeeded'));
     setError(''); setBusy(true);
+    let first = true;
     try {
-      await api('POST', '/api/production', { ...form, job_id: job.id, ...(confirm ? { confirm: true } : {}), ...(balanceRows ? { balance: balanceRows } : {}) });
+      for (const k of todo) {
+        await api('POST', '/api/production', { ...form, job_id: job.id, shift: k, operator: shifts[k].operator, roll: shifts[k].roll, qty: shifts[k].qty, ...(confirm ? { confirm: true } : {}), ...(first && balanceRows ? { balance: balanceRows } : {}) });
+        first = false;
+        setSaved((p) => ({ ...p, [k]: true }));
+      }
       onSaved();
     } catch (err) {
       setBusy(false);
@@ -167,14 +177,21 @@ function EntryForm({ onClose, onSaved, defaultDate }) {
             <datalist id="mc-list">{(fit.length ? machines.filter((m) => fit.includes(m.mc_no)) : machines).map((m) => <option key={m.id} value={m.mc_no} />)}</datalist>
             {job && <span className="muted text-sm">{fit.length ? `${t("hmMachines")}: ${fit.join(', ')}` : t('noProfileMachine')}</span>}
           </label>
-          <label>{t('shift')}
-            <Sel value={form.shift} onChange={set('shift')}><option value="a">A</option><option value="b">B</option></Sel>
-          </label>
-          <Field label={t('operator')} value={form.operator} onChange={set('operator')} />
-          <Field label={t('roll')} value={form.roll} onChange={set('roll')} />
-          <Field label={t('qtyKg')} type="number" min="0" step="0.001" value={form.qty} onChange={set('qty')} required />
           <label style={{ gridColumn: 'span 2' }}>Job ID <JobPicker anyParty value={job} label="job" onChange={(j) => { setWarn(''); setJob(j); }} /></label>
         </div>
+        <table className="shift-t">
+          <thead><tr><th>{t('shift')}</th><th>{t('operator')}</th><th>{t('roll')}</th><th>{t('qtyKg')}</th></tr></thead>
+          <tbody>
+            {['a', 'b'].map((k) => (
+              <tr key={k}>
+                <th scope="row">{t(k === 'a' ? 'shiftA' : 'shiftB')}</th>
+                <td><Inp value={shifts[k].operator} onChange={setShift(k, 'operator')} aria-label={`${t('operator')} ${k.toUpperCase()}`} disabled={saved[k]} /></td>
+                <td><Inp value={shifts[k].roll} onChange={setShift(k, 'roll')} aria-label={`${t('roll')} ${k.toUpperCase()}`} disabled={saved[k]} /></td>
+                <td><Inp type="number" min="0" step="0.001" className="num" value={shifts[k].qty} onChange={setShift(k, 'qty')} aria-label={`${t('qtyKg')} ${k.toUpperCase()}`} disabled={saved[k]} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
         {job && <JobPanel job={full} t={t} />}
         {liveWarn && <p className="warn-box" role="alert">⚠ {liveWarn}</p>}
         {error && <p className="error" role="alert">{error}</p>}

@@ -9,6 +9,9 @@ import { useMediaQuery } from '@mantine/hooks';
 import { useI18n } from '../i18n.jsx';
 import { queryClient } from '../queryClient.js';
 
+// Party columns show the first name only (search, filter and sort still use the full name).
+const firstName = (v) => String(v ?? '').trim().split(/\s+/)[0] || '';
+const isPartyCol = (c, partyLabel) => c.partyFull !== true && (c.label === partyLabel || /^party(_name(_en)?)?$/.test(c.key));
 // Plain text of a cell, also when the column renders JSX (used by the filter and the sort).
 const flat = (v) => (v == null || v === false ? '' : Array.isArray(v) ? v.map(flat).join(' ') : typeof v === 'object' ? flat(v.props?.children) : String(v));
 // "1,234.50" sorts as a number; everything else sorts as text with numbers inside compared by value.
@@ -73,20 +76,20 @@ function Pop({ button, children, cls = '', align = 'left' }) {
 export default function DataTable({ columns, rows, rowActions, empty, rowClass, pageSize = 25, quick, id: tableId }) {
   const { t } = useI18n();
   const phone = useMediaQuery('(max-width: 760px)');
+  const partyLabel = t('party');
   const allCols = columns.filter(Boolean);
   const latest = useRef(allCols);
   latest.current = allCols;
-  const sig = allCols.map((c) => `${c.key}:${typeof c.label === 'string' ? c.label : ''}`).join('|');
+  const sig = partyLabel + allCols.map((c) => `${c.key}:${typeof c.label === 'string' ? c.label : ''}`).join('|');
   const defs = useMemo(() => latest.current.map((c) => ({
     id: c.key,
     header: c.label,
     accessorFn: (r) => { const col = latest.current.find((x) => x.key === c.key) || c; return flat(col.render ? col.render(r) : r[c.key]).trim(); },
-    cell: ({ row }) => { const col = latest.current.find((x) => x.key === c.key) || c; return col.render ? col.render(row.original) : row.original[c.key]; },
+    cell: ({ row }) => { const col = latest.current.find((x) => x.key === c.key) || c; const v = col.render ? col.render(row.original) : row.original[c.key]; if (isPartyCol(col, partyLabel) && (typeof v === 'string' || v == null)) { return <span title={v || ''}>{firstName(v)}</span>; } return v; },
     sortingFn: textOrNumber,
     filterFn: 'includesString',
     meta: { num: !!c.num },
   })), [sig]); // eslint-disable-line react-hooks/exhaustive-deps
-  const storeKey = `dt:${tableId || window.location.pathname}`;
   const [sorting, setSorting] = useState([]);
   const [search, setSearch] = useState('');
   const [from, setFrom] = useState('');
@@ -98,8 +101,6 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
   const [quickKey, setQuickKey] = useState('all');
   const [density, setDensity] = useState(() => loadJson('dt:density', 'normal'));
   const [full, setFull] = useState(false);
-  const [views, setViews] = useState(() => loadJson(`${storeKey}:views`, []));
-  const [viewName, setViewName] = useState('');
   const [stamp, setStamp] = useState(() => new Date());
   const searchRef = useRef(null);
   const dateKey = useMemo(() => {
@@ -190,14 +191,6 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
   const refresh = () => { queryClient.invalidateQueries(); setStamp(new Date()); };
   const hhmm = stamp.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Dhaka' });
 
-  // views: the search, filters, sort, columns, quick chip and date range under a name, kept in this browser
-  const saveView = () => {
-    const name = viewName.trim(); if (!name) return;
-    const next = [...views.filter((v) => v.name !== name), { name, search, from, to, columnFilters, sorting, columnVisibility, quickKey, density }];
-    setViews(next); saveJson(`${storeKey}:views`, next); setViewName('');
-  };
-  const applyView = (v) => { setSearch(v.search || ''); setFrom(v.from || ''); setTo(v.to || ''); setColumnFilters(v.columnFilters || []); setSorting(v.sorting || []); setColumnVisibility(v.columnVisibility || {}); setQuickKey(v.quickKey || 'all'); if (v.density) setDensity(v.density); goto(0); };
-  const dropView = (name) => { const next = views.filter((v) => v.name !== name); setViews(next); saveJson(`${storeKey}:views`, next); };
   const setDens = (d) => { setDensity(d); saveJson('dt:density', d); };
 
   // Export menu lives in the page title row, next to the Add button.
@@ -245,17 +238,6 @@ export default function DataTable({ columns, rows, rowActions, empty, rowClass, 
           <kbd>Ctrl K</kbd>
         </div>
         <datalist id={listId}>{suggestions.map((v) => <option key={v} value={v} />)}</datalist>
-        <Pop cls="dt-views" button={(open, toggle) => <button type="button" className="t-text" onClick={toggle}><Icon name="bookmark" size={15} />{t('tbViews')}<Icon name="chevron" size={12} /></button>}>
-          <div className="dt-menu-h">{t('tbViews')}</div>
-          {views.length === 0 && <div className="dt-none">{t('tbNoViews')}</div>}
-          {views.map((v) => (
-            <div key={v.name} className="dt-view"><button type="button" onClick={() => applyView(v)}>{v.name}</button><button type="button" className="x" aria-label={t('delete')} onClick={() => dropView(v.name)}>×</button></div>
-          ))}
-          <div className="dt-save">
-            <input value={viewName} onChange={(e) => setViewName(e.target.value)} placeholder={t('tbViewName')} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); saveView(); } }} />
-            <button type="button" onClick={saveView} disabled={!viewName.trim()}>{t('save')}</button>
-          </div>
-        </Pop>
         <Pop cls="dt-filters" button={(open, toggle) => <button type="button" className={`t-text${activeFilters ? ' on' : ''}`} onClick={toggle}><Icon name="filter" size={15} />{t('tbFilter')}{activeFilters ? <b className="dt-badge">{activeFilters}</b> : null}<Icon name="chevron" size={12} /></button>}>
           <div className="dt-menu-h">{t('tbFilter')}</div>
           <div className="dt-filter-grid">

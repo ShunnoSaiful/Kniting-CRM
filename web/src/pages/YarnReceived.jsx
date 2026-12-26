@@ -26,7 +26,7 @@ export default function YarnReceived({ user }) {
   const [dialog, setDialog] = useState(null);
   const canCreate = user.is_admin || user.permissions.yarn_received?.can_create;
   const showMoney = rows.length > 0 && 'rate' in rows[0];
-  const done = () => { setDialog(null); load(); };
+  const done = (made) => { const jid = made?.job_id || made?.job?.job_id; setDialog(jid ? { type: 'created', jobId: jid } : null); load(); };
   return (
     <section>
       <div className="toolbar">
@@ -59,21 +59,26 @@ export default function YarnReceived({ user }) {
         )}
       />
       {dialog?.type === 'form' && <JobForm id={dialog.id} user={user} onClose={() => setDialog(null)} onSaved={done} />}
+      {dialog?.type === 'created' && <JobCreated jobId={dialog.jobId} onClose={() => setDialog(null)} />}
       {dialog?.type === 'view' && <JobView id={dialog.id} onClose={() => setDialog(null)} />}
       {dialog?.type === 'delete' && <DeleteJob row={dialog.row} onClose={() => setDialog(null)} onDeleted={done} />}
     </section>
   );
 }
 
+// SL may have several values: a normal-sized box like the others, extra boxes stack below it.
 function ListInput({ label, values, onChange }) {
   const items = values.length ? values : [''];
   return (
-    <div className="attr">
-      <span className="attr-label">{label}</span>
+    <div className="sl-field">
+      <span className="sl-l">{label}</span>
       {items.map((v, i) => (
-        <Inp key={i} value={v} aria-label={`${label} ${i + 1}`} onChange={(e) => onChange(items.map((x, k) => (k === i ? e.target.value : x)))} />
+        <div key={i} className="sl-row">
+          <Inp value={v} aria-label={`${label} ${i + 1}`} onChange={(e) => onChange(items.map((x, k) => (k === i ? e.target.value : x)))} />
+          {i === items.length - 1 && <button type="button" className="sl-add" onClick={() => onChange([...items, ''])} aria-label={`${label} +`}>+</button>}
+          {items.length > 1 && <button type="button" className="sl-add danger" onClick={() => onChange(items.filter((_, k) => k !== i))} aria-label={`${label} -`}>×</button>}
+        </div>
       ))}
-      <button type="button" className="link" onClick={() => onChange([...items, ''])} aria-label={`${label} +`}>+</button>
     </div>
   );
 }
@@ -114,8 +119,7 @@ function JobForm({ id, user, onClose, onSaved }) {
     const { party_label, ...rest } = form;
     const body = { ...rest, lines, attributes: attrs };
     try {
-      if (id) await api('PUT', `/api/jobs/${id}`, body); else await api('POST', '/api/jobs', body);
-      onSaved();
+      if (id) { await api('PUT', `/api/jobs/${id}`, body); onSaved(); } else { const made = await api('POST', '/api/jobs', body); onSaved(made); }
     } catch (err) {
       setError(err instanceof ApiError && err.body?.error ? err.body.error : t('serverError'));
       setBusy(false);
@@ -125,7 +129,7 @@ function JobForm({ id, user, onClose, onSaved }) {
   return (
     <Modal title={id ? t('edit') : t('nav.yarn_received')} onClose={onClose} xwide>
       <form onSubmit={save} className="job-form">
-        <div className="grid4">
+        <div className="grid5">
           <Field label={t('date')} type="date" value={form.received_date} onChange={set('received_date')} required />
           <PartyPicker label={t('party')} value={form.party_id} valueLabel={form.party_label} onChange={(pid, label) => setForm({ ...form, party_id: pid, party_label: label })} />
           <Field label={t('supplierChallan')} value={form.supplier_challan_no} onChange={set('supplier_challan_no')} />
@@ -141,7 +145,7 @@ function JobForm({ id, user, onClose, onSaved }) {
           {canMoney && <Field label={t('transportCost')} type="number" min="0" step="1" value={form.transport_cost} onChange={set('transport_cost')} />}
           {canMoney && <Field label={t('conveyance')} type="number" min="0" step="1" value={form.conveyance} onChange={set('conveyance')} />}
           {canMoney && <Field label={t('rate')} type="number" min="0" step="0.01" value={form.rate} onChange={set('rate')} />}
-          <div className="span-all"><ListInput label="SL" values={attrs.sl} onChange={(v) => setAttrs({ ...attrs, sl: v })} /></div>
+          <ListInput label="SL" values={attrs.sl} onChange={(v) => setAttrs({ ...attrs, sl: v })} />
         </div>
 
         <div className="lines-box">
@@ -186,23 +190,55 @@ function JobView({ id, onClose }) {
   const row = (label, key, value = j[key]) => (
     <p><strong>{label}:</strong> {key in old && <del className="old">{show(old[key])}</del>} <span className="current">{show(value)}</span></p>
   );
+  const cell = (label, key, value = j[key]) => (
+    <>
+      <th scope="row">{label}</th>
+      <td>{key in old && <del className="old">{show(old[key])}</del>} <span className="current">{show(value)}</span></td>
+    </>
+  );
+  const pairs = [
+    [['Job ID', 'job_id'], [t('date'), 'received_date']],
+    [[t('supplierChallan'), 'supplier_challan_no'], [t('buyer'), 'buyer']],
+    [[t('order'), 'order_no'], [t('program'), 'program_no']],
+    [[t('vehicle'), 'vehicle_no'], [t('programQty'), 'program_qty']],
+    [['F/T', 'fabric_type'], null],
+  ];
+  if ('rate' in j) pairs.push([[t('transportCost'), 'transport_cost'], [t('conveyance'), 'conveyance']], [[t('rate'), 'rate', j.rate == null ? '' : money(j.rate)], null]);
   return (
     <Modal title={`${j.job_id} — ${j.party_name_en}`} onClose={onClose} xwide>
-      <div className="kv">
-        {row('Job ID', 'job_id')}{row(t('date'), 'received_date')}{row(t('supplierChallan'), 'supplier_challan_no')}{row(t('buyer'), 'buyer')}
-        {row(t('order'), 'order_no')}{row(t('program'), 'program_no')}{row(t('vehicle'), 'vehicle_no')}{row(t('programQty'), 'program_qty')}{row('F/T', 'fabric_type')}
-        {'rate' in j && <>{row(t('transportCost'), 'transport_cost')}{row(t('conveyance'), 'conveyance')}{row(t('rate'), 'rate', j.rate == null ? '' : money(j.rate))}</>}
-        <table className="lines">
-          <thead><tr><th>Count</th><th>Brand</th><th>Lot</th><th>Bag/CTN</th><th>{t('qtyKg')}</th></tr></thead>
+      <div className="kv-table">
+        <table className="view-t">
+          <tbody>
+            <tr><th scope="row">{t('party')}</th><td colSpan={3}>{j.party_name_en}</td></tr>
+            {pairs.map((p, i) => <tr key={i}>{cell(...p[0])}{p[1] ? cell(...p[1]) : <td colSpan={2} />}</tr>)}
+            {KINDS.map((k) => <tr key={k}><th scope="row">{KIND_LABEL[k]}</th><td colSpan={3}>{j.attributes[k].join(', ')}</td></tr>)}
+          </tbody>
+        </table>
+        <table className="view-t lines">
+          <thead><tr><th>Count</th><th>Brand</th><th>Lot</th><th>Bag/CTN</th><th className="num">{t('qtyKg')}</th></tr></thead>
           <tbody>{j.lines.map((l, i) => <tr key={i}><td>{l.count}</td><td>{l.brand}</td><td>{l.lot}</td><td>{l.bag_ctn}</td><td className="num">{kg(l.qty)}</td></tr>)}</tbody>
           <tfoot><tr><td colSpan={4}>{t('receivedKg')}</td><td className="num"><strong>{kg(j.received_qty)}</strong></td></tr></tfoot>
         </table>
-        {KINDS.map((k) => <p key={k}><strong>{KIND_LABEL[k]}:</strong> {j.attributes[k].join(', ')}</p>)}
         {Object.keys(old).some((k) => k === 'lines' || k === 'attributes') && <p className="muted">{t('linesEdited')}</p>}
       </div>
       <h3>{t('history')}</h3>
       <ul>{data.history.map((h, i) => <li key={i}>{new Date(h.at).toLocaleString('en-GB', { timeZone: 'Asia/Dhaka' })} — {h.action} — {h.by}</li>)}</ul>
     </Modal>
+  );
+}
+
+// Shown after a job is saved: the new Job ID, with a close button.
+function JobCreated({ jobId, onClose }) {
+  const { t } = useI18n();
+  return (
+    <div className="jobpop-back" onClick={onClose} role="dialog" aria-modal="true">
+      <div className="jobpop" onClick={(e) => e.stopPropagation()}>
+        <svg className="jobpop-tick" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="24" /><path d="M15 27l8 8 14-16" /></svg>
+        <p className="jobpop-l">{t('jobCreated')}</p>
+        <p className="jobpop-id">{jobId}</p>
+        <button type="button" onClick={onClose} autoFocus>{t('close')}</button>
+      </div>
+    </div>
   );
 }
 

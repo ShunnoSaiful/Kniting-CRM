@@ -946,9 +946,9 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 /* Printing: only the document exists in the print flow (hidden app chrome must not add blank pages) */
 @media print {
   html, body { height: auto !important; overflow: visible !important; }
-  body:has(.printable) > #root { display: none !important; }
-  body:has(.printable) > *:not(.printable):not(script):not(style) { display: none !important; }
-  .printable { position: static !important; inset: auto !important; }
+  body:has(> .printable) > #root { display: none !important; }
+  body:has(> .printable) > *:not(.printable):not(script):not(style) { display: none !important; }
+  body > .printable { position: static !important; inset: auto !important; }
   .doc { min-height: 0 !important; height: auto; }
   .doc.doc-monthly, .doc-challan { page-break-inside: avoid; }
 }
@@ -964,3 +964,68 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 @media print {
   .cust, .cust-fab, .cust-scrim, .no-print, .sidebar, .topbar, .modal-print, .mantine-Modal-header, .toolbar { display: none !important; }
 }
+
+/* A4: no browser page margins, so a 297mm document is exactly one page */
+@page { size: A4; margin: 0; }
+@media print {
+  .doc { width: 210mm !important; max-width: 210mm; height: 297mm; max-height: 297mm; overflow: hidden; break-inside: avoid; page-break-after: avoid; }
+  .doc-challan .doc-half:first-of-type { min-height: 196mm; }
+  /* A document that sits inside the page (print sample): keep it in the flow-free corner of the page */
+  body:not(:has(> .printable)):has(.printable) .shell { display: block !important; height: 0 !important; overflow: visible !important; }
+  body:not(:has(> .printable)):has(.printable) .shell :is(.main, .content, .page-body, .page-body > section) { height: 0 !important; min-height: 0 !important; overflow: visible !important; padding: 0 !important; margin: 0 !important; }
+  body:not(:has(> .printable)):has(.printable) .printable { position: absolute !important; top: 0; left: 0; padding: 0 !important; }
+}
+
+/* Yarn Received: five boxes per row, SL box is the same size as the others */
+.grid5 { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 0 14px; }
+@media (max-width: 1000px) { .grid5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .grid5 { grid-template-columns: 1fr 1fr !important; } }
+@media (max-width: 480px) { .grid5 { grid-template-columns: 1fr !important; } }
+.job-form .grid5 > * { min-width: 0; }
+.job-form .grid5 input:not([type=checkbox]), .job-form .grid5 .mantine-InputWrapper-root, .job-form .grid5 button.mantine-InputBase-input { width: 100%; max-width: 100%; field-sizing: fixed; }
+.sl-field { margin-bottom: 8px; }
+.sl-field .sl-l { display: block; font-size: 12px; margin-bottom: 4px; }
+.sl-field .sl-row { display: flex; gap: 4px; align-items: center; margin-bottom: 4px; }
+.sl-field .sl-row > :first-child { flex: 1; min-width: 0; }
+.sl-field .sl-row input { width: 100%; margin: 0; }
+.sl-add { width: 32px; height: 32px; padding: 0; flex: none; border-radius: 8px; }
+.sl-add.danger { background: transparent !important; color: var(--danger) !important; border: 1px solid var(--line) !important; }
+/* Job created popup */
+@keyframes jobpopIn { from { opacity: 0; transform: translateY(14px) scale(.9); } to { opacity: 1; transform: none; } }
+@keyframes jobTick { to { stroke-dashoffset: 0; } }
+@keyframes jobFade { from { opacity: 0; } to { opacity: 1; } }
+.jobpop-back { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; background: rgba(15,23,42,.45); animation: jobFade .2s ease-out; }
+.jobpop { background: var(--panel, #fff); color: var(--ink); width: min(340px, 90vw); padding: 26px 22px 20px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,.3); border-radius: 16px; animation: jobpopIn .35s cubic-bezier(.2,1.1,.3,1); }
+.jobpop-tick { width: 64px; height: 64px; }
+.jobpop-tick circle { fill: none; stroke: var(--accent); stroke-width: 3; stroke-dasharray: 151; stroke-dashoffset: 151; animation: jobTick .5s .1s ease-out forwards; }
+.jobpop-tick path { fill: none; stroke: var(--accent); stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 40; stroke-dashoffset: 40; animation: jobTick .35s .5s ease-out forwards; }
+.jobpop-l { margin: 10px 0 2px; color: var(--muted); font-size: 14px; }
+.jobpop-id { margin: 0 0 16px; font-size: 30px; font-weight: 700; letter-spacing: .5px; color: var(--accent); animation: jobFade .4s .55s both; }
+@media (prefers-reduced-motion: reduce) { .jobpop, .jobpop-back, .jobpop-id, .jobpop-tick * { animation: none !important; stroke-dashoffset: 0 !important; } }
+/* Yarn Received view as a table */
+.kv-table table.view-t { width: 100%; border-collapse: collapse; margin: 0 0 12px; }
+.view-t th, .view-t td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; font-size: 13px; }
+.view-t th[scope=row] { width: 16%; background: var(--accent-soft); font-weight: 600; white-space: nowrap; }
+.view-t thead th { background: var(--accent-soft); }
+.view-t .num { text-align: right; }
+.sl-field .sl-row { position: relative; margin-bottom: 4px; }
+.sl-field .sl-row > :first-child { width: 100%; flex: none; }
+.sl-field .sl-row input { padding-right: 40px; }
+.sl-field .sl-add { position: absolute; right: 4px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; }
+.sl-field .sl-add + .sl-add { right: 36px; }
+.sl-field .sl-row input { margin: 0 !important; }
+.shift-t { width: 100%; border-collapse: collapse; margin: 6px 0 12px; }
+.shift-t th, .shift-t td { padding: 4px 6px; text-align: left; border: 0; }
+.shift-t thead th { font-size: 12px; color: var(--muted); font-weight: 600; }
+.shift-t tbody th { width: 110px; font-weight: 600; }
+.shift-t input { width: 100%; margin: 0; }
+
+/* Sizes chosen by the Admin in the Theme Customizer (only when set) */
+:root[data-sidew][data-layout=default] .sidebar, :root[data-sidew]:not([data-layout]) .sidebar, :root[data-sidew][data-layout=boxed] .sidebar { width: var(--side-w) !important; }
+:root[data-dtpad] .dt[data-density=normal] tbody td { padding-top: var(--dt-pad); padding-bottom: var(--dt-pad); }
+:root[data-dtpad] .dt[data-density=compact] tbody td { padding-top: calc(var(--dt-pad) * .5); padding-bottom: calc(var(--dt-pad) * .5); }
+:root[data-dtpad] .dt[data-density=comfortable] tbody td { padding-top: calc(var(--dt-pad) * 1.4); padding-bottom: calc(var(--dt-pad) * 1.4); }
+:root[data-dtfont] .dt table th, :root[data-dtfont] .dt table td { font-size: var(--dt-font); }
+.size-row { margin: 6px 0 10px; }
+.size-row label { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+.size-row input[type=range] { width: 100%; accent-color: var(--accent); padding: 0; height: 24px; border: 0; background: none; box-shadow: none; }
