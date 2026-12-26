@@ -1084,3 +1084,27 @@ table.lines td .mantine-Textarea-root, table.lines td textarea { width: 100%; mi
 .wide-scroll .stat-table th.actions-h, .wide-scroll .stat-table td.actions { width: 1%; text-align: right; padding-right: 10px; }
 .wide-scroll .stat-table .row-acts { display: inline-flex; }
 .cust-slot { display: contents; }
+
+/* Row action icons: equal size circles, even gaps, one line */
+.row-acts { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px !important; flex-wrap: nowrap; }
+.row-acts > *, .row-acts button { flex: none; }
+.row-acts button { width: 30px !important; height: 30px !important; min-width: 30px; padding: 0 !important; display: inline-grid; place-items: center; border-radius: 50% !important; margin: 0 !important; }
+.row-acts button svg { display: block; margin: 0; }
+.row-acts button span { display: none; }
+.dt table td.actions, .wide-scroll .stat-table td.actions { white-space: nowrap; }
+
+/* Printing the Bill table: landscape A4, whole table, small text */
+@page bill { size: A4 landscape; margin: 8mm; }
+@media print {
+  .bill-print { page: bill; }
+  .wide-scroll { overflow: visible !important; width: 100% !important; max-width: none !important; }
+  .page-body, .content, .main, .shell { overflow: visible !important; }
+  .wide-scroll .stat-table { width: 100% !important; table-layout: auto; font-size: 8.5px !important; }
+  .wide-scroll .stat-table th, .wide-scroll .stat-table td { padding: 2px 3px !important; font-size: 8.5px !important; white-space: normal !important; line-height: 1.25; }
+  .wide-scroll .stat-table td.num, .wide-scroll .stat-table th.num { white-space: nowrap !important; }
+  .wide-scroll .stat-table th.actions-h, .wide-scroll .stat-table td.actions { display: none !important; }
+  .wide-scroll .stat-table tr { break-inside: avoid; }
+  .wide-scroll .stat-table thead { display: table-header-group; }
+  .wide-scroll .stat-table tr.party-head td { background: #eef2f7 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}
+@media print { .wide-scroll .stat-table tr.party-head { display: table-row !important; } .wide-scroll .stat-table tr.party-head td { font-size: 10px !important; font-weight: 700; } }

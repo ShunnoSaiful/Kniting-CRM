@@ -584,7 +584,7 @@ tr.total-row td { font-weight: 700; background: var(--accent-soft); border-top: 
 .logo-row .emp-photo { width: 64px; height: 64px; }
 .job-fixed { display: flex; align-items: center; gap: 6px; }
 
-@media print { .col-party, .party-head { display: none !important; } }
+@media print { .col-party { display: none !important; } }
 
 /* date pickers on small screens */
 @media (max-width: 600px) {

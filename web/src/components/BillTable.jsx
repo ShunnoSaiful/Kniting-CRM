@@ -52,7 +52,7 @@ export default function BillTable({ side, user }) {
   let lastParty = null;
   const partyName = parties.find((p) => String(p.id) === String(partyId))?.name_en || '';
   return (
-    <section>
+    <section className="bill-print">
       <ReportHead title={t(received ? 'rpBill' : 'rpSubBill')} party={partyName} />
       <div className="toolbar">
         <Inp type="search" placeholder={t('search')} value={q} onChange={(e) => setQ(e.target.value)} />
